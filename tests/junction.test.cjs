@@ -1,0 +1,65 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const memory=new Map(),ctx=vm.createContext({crypto,structuredClone,localStorage:{getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)}});
+const run=s=>vm.runInContext(s,ctx);
+for(const f of ['model','junction','engine','solver','coach','render','schematic'])run(fs.readFileSync(path.join(__dirname,'..',f+'.js'),'utf8'));
+run(`
+ const at=(b,id,color)=>partEnds(b,'JB1').find(e=>e.other===id&&e.c.color===color).ref;
+ const lit=(b,on=true)=>evaluate(b,{S1:on},true).loads.L1;
+ function splice(b,ends,cap='red'){const s=gatherEnds(b,'JB1',...ends.slice(0,2));ends.slice(2).forEach(r=>joinGroup(b,'JB1',r,s.id));chooseCap(b,'JB1',s.id,cap);tightenCap(b,'JB1',s.id);return s.id}
+ const start=()=>assignment('Guided practice','junction-box','splice');
+ const GROUND=b=>[at(b,'P1','Green'),at(b,'S1','Green'),at(b,'L1','Green')],NEUTRAL=b=>[at(b,'P1','White'),at(b,'L1','White')],FEED=b=>[at(b,'P1','Black'),at(b,'S1','Black')],SWITCHED=b=>[at(b,'S1','Red'),at(b,'L1','Black')];
+ const wired=()=>{const b=start();for(const g of [GROUND,NEUTRAL,FEED,SWITCHED])splice(b,g(b));return b};
+`);
+const check=(name,body)=>test(name,()=>{const r=run('(()=>{'+body+'})()');assert.equal(r,true,JSON.stringify(r))});
+
+check('A box with every end loose joins nothing','const b=start();return !lit(b)&&!evaluate(b,{},true).short&&!validate(b).pass');
+check('Four independent splices in one box light the lamp through the switch','const b=wired();return lit(b)&&!lit(b,false)&&!evaluate(b,{},true).short&&validate(b).pass');
+check('One open splice keeps the lamp dark while the others hold','const b=start();[GROUND,NEUTRAL,FEED].forEach(g=>splice(b,g(b)));return !lit(b)&&validate(b).errors.some(m=>m==="JB1 · red conductor from S1 is loose")');
+check('Gathering and choosing a cap change nothing until the cap is tight','const b=start();[GROUND,NEUTRAL,FEED].forEach(g=>splice(b,g(b)));const s=gatherEnds(b,"JB1",...SWITCHED(b));const gathered=lit(b);chooseCap(b,"JB1",s.id,"orange");const capped=lit(b);tightenCap(b,"JB1",s.id);return !gathered&&!capped&&lit(b)');
+check('Removing a cap opens only its own splice','const b=wired(),id=getEnd(b,"JB1",at(b,"S1","Red"));loosenCap(b,"JB1",id.c[id.k]);return !lit(b)&&partOf(b,"JB1").splices.filter(s=>s.tight).length===3&&spliceEnds(b,"JB1",id.c[id.k]).length===2');
+check('Splicing hot to neutral in the box is a short','const b=start();splice(b,[at(b,"P1","Black"),at(b,"P1","White")]);return evaluate(b,{},true).short');
+check('A seated cap locks its wires and refuses new ones','const b=start(),id=splice(b,FEED(b)),before=JSON.stringify(b);let n=0;for(const f of [()=>releaseEnd(b,"JB1",at(b,"P1","Black")),()=>joinGroup(b,"JB1",at(b,"L1","Black"),id),()=>gatherEnds(b,"JB1",at(b,"L1","Black"),at(b,"P1","Black"))])try{f()}catch{n++}return n===3&&JSON.stringify(b)===before');
+check('A cap that is too small is refused, and outgrowing a cap clears it','const b=start(),s=gatherEnds(b,"JB1",...GROUND(b).slice(0,2));chooseCap(b,"JB1",s.id,"orange");joinGroup(b,"JB1",at(b,"L1","Green"),s.id);let no=false;try{chooseCap(b,"JB1",s.id,"orange")}catch{no=true}return s.cap===null&&no');
+check('Releasing one of two gathered ends returns both to loose','const b=start();gatherEnds(b,"JB1",...FEED(b));releaseEnd(b,"JB1",at(b,"P1","Black"));return partOf(b,"JB1").splices.length===0&&partEnds(b,"JB1").every(e=>!e.c[e.k])');
+check('Moving, rotating, re-bending and closing the box keep every connection','const b=wired(),ends=()=>JSON.stringify(partEnds(b,"JB1").map(e=>[e.ref,committed(b,e.r,e.c,e.k)])),before=ends(),p=partOf(b,"JB1");p.x+=70;p.y-=90;p.angle=90;p.open=true;b.routes[0].bends=[[200,400]];p.open=false;return ends()===before&&validate(b).pass');
+check('Cables enter and leave on different sides','const b=wired();const side=id=>{const r=b.routes.find(r=>r.a===id);return cableEntry(b,r,"z").side};return side("P1")==="left"&&side("L1")==="right"&&side("S1")==="bottom"');
+check('Deleting a cable removes only its own ends from the splices','const b=wired();b.routes=b.routes.filter(r=>r.a!=="L1");tidyBoxes(b);checkFile(b);return partOf(b,"JB1").splices.length===4&&evaluate(b,{S1:true},true).issues.some(m=>m.includes("holds only one conductor"))');
+check('Export and import keep which ends belong under each cap','const b=wired();loosenCap(b,"JB1","W4");const s=gatherEnds(b,"JB1",...SWITCHED(b));chooseCap(b,"JB1",s.id,"yellow");const copy=checkFile(JSON.parse(JSON.stringify(b)));return JSON.stringify(copy)===JSON.stringify(b)&&partOf(copy,"JB1").splices.find(x=>x.id===s.id).cap==="yellow"&&!lit(copy)');
+check('Corrupt splice data is rejected','const bad=[b=>partOf(b,"JB1").splices.pop(),b=>partOf(b,"JB1").splices[0].cap="huge",b=>partOf(b,"JB1").splices[0].cap=null,b=>partOf(b,"JB1").splices[0].id="<b>",b=>partOf(b,"JB1").open="yes",b=>b.version=3];return bad.every(f=>{const b=wired();f(b);try{checkFile(b);return false}catch{return true}})');
+check('The schematic draws only committed box connections','const b=wired(),lines=b=>(schematic(b).match(/data-route/g)||[]).length,all=lines(b);loosenCap(b,"JB1","W4");return all===9&&lines(b)===7');
+check('The solver wires through one box and passes the same test','const b=assignment("Guided practice","junction-box","splice"),s=solve(b);return validate(s).pass&&partOf(s,"JB1").splices.length===4&&partOf(b,"JB1").splices.length===0');
+check('Troubleshooting has exactly one loose end and a dark lamp','const b=assignment("Troubleshooting","junction-box"),loose=partEnds(b,"JB1").filter(e=>!e.c[e.k]);checkFile(b);return loose.length===1&&b.power&&partOf(b,"S1").on&&!evaluate(b).loads.L1');
+check('Bypassing the box does not pass the exercise','const b=wired();b.exercise="";const direct=solve(Object.assign(clone(b),{parts:b.parts.filter(p=>p.type!=="jbox"),routes:[]}));direct.exercise="junction-box";const jb=add(direct,"jbox",300,200);return validate(direct).errors.includes("Feed L1 through the junction box")');
+
+// Plays the exercise by doing only what each hint asks.
+function follow(setup,limit){return run(`(()=>{let b=${setup};const seen=[];
+ for(let n=0;n<${limit};n++){const s=nextStep(b);seen.push(s.text);if(s.done)return {done:true,seen,pass:validate(b).pass};let m;
+  if(s.go==='place')add(b,'jbox',310,220);
+  else if(s.go==='route')cable(b,s.part,'JB1',[],CABLES[s.kind]);
+  else if(m=s.text.match(/^At (\\w+), drag the (\\w+) wire onto (\\w+)/)){const e=partEnds(b,m[1]).find(e=>e.c.color.toLowerCase()===m[2]&&!e.c[e.k]);attachEnd(b,m[1],e.ref,m[3])}
+  else if(m=s.text.match(/drag the (\\w+) wire from (\\w+) onto the (\\w+) wire from (\\w+)/)){const f=(c,id)=>partEnds(b,'JB1').find(e=>e.other===id&&e.c.color.toLowerCase()===c).ref;gatherEnds(b,'JB1',f(m[1],m[2]),f(m[3],m[4]))}
+  else if(m=s.text.match(/^Drag the (\\w+) wire from (\\w+) onto (W\\d+)/))joinGroup(b,'JB1',partEnds(b,'JB1').find(e=>e.other===m[2]&&e.c.color.toLowerCase()===m[1]).ref,m[3]);
+  else if(m=s.text.match(/^Tap (W\\d+) and choose a cap that holds (\\d)/))chooseCap(b,'JB1',m[1],m[2]>2?'red':'orange');
+  else if(m=s.text.match(/^Twist the cap on (W\\d+)/))tightenCap(b,'JB1',m[1]);
+  else if(m=s.text.match(/(W\\d+)\\. Twist that cap off/))loosenCap(b,'JB1',m[1]);
+  else if(s.go==='power')b.power=true;else if(s.go==='switch')partOf(b,'S1').on=true;else if(s.go==='lid')partOf(b,'JB1').open=false;
+  else return {stuck:s.text,seen}}
+ return {stuck:'limit',seen}})()`)}
+for(const [name,setup] of [['from an empty wall','assignment("Guided practice","junction-box")'],['from pre-run cables','start()'],['through the loose-end repair','assignment("Troubleshooting","junction-box")']])
+ test('Hints alone lead '+name+' to a passing circuit',()=>{const r=follow(setup,60);assert.ok(r.done&&r.pass,JSON.stringify(r))});
+test('Hints catch a splice that mixes jobs, and accept either switch contact',()=>{
+ assert.match(run('(()=>{const b=start();gatherEnds(b,"JB1",at(b,"P1","Black"),at(b,"L1","White"));return nextStep(b).text})()'),/different job/);
+ assert.equal(run('(()=>{const b=start();splice(b,GROUND(b));splice(b,NEUTRAL(b));splice(b,[at(b,"P1","Black"),at(b,"S1","Red")]);splice(b,[at(b,"S1","Black"),at(b,"L1","Black")]);b.power=partOf(b,"S1").on=true;return nextStep(b).done===true&&validate(b).pass})()'),true)
+});
+
+const v1=()=>({version:1,id:'old',name:'My old wall',width:1000,height:590,grid:10,parts:[{id:'P1',type:'panel',x:180,y:270,angle:0,on:false},{id:'L1',type:'light',x:690,y:180,angle:0,on:false},{id:'S1',type:'switch',x:445,y:365,angle:0,on:true},{id:'J1',type:'splice',x:300,y:300,angle:0,on:false}],
+ routes:[{id:'r1',a:'P1',z:'J1',bends:[[200,300]],cores:[{color:'Black',a:'L',z:'J'}]},{id:'r2',a:'J1',z:'S1',bends:[],cores:[{color:'Black',a:'J',z:'A'}]},{id:'r3',a:'S1',z:'L1',bends:[],cores:[{color:'Red',a:'B',z:'L'}]},{id:'r4',a:'P1',z:'L1',bends:[],cores:[{color:'White',a:'N',z:'N'},{color:'Green',a:'G',z:'G'}]},{id:'r5',a:'P1',z:'S1',bends:[],cores:[{color:'Green',a:'G',z:'G'}]}],requirements:{L1:'S1'},power:true,tripped:false});
+test('A v1 project imports with its wiring and splice connector unchanged',()=>{
+ ctx.file=JSON.stringify(v1());
+ const r=run('(()=>{const b=checkFile(JSON.parse(file));return {version:b.version,pass:validate(b).pass,lit:evaluate(b).loads.L1,ids:b.routes.map(r=>r.id).join(),cores:b.routes[3].cores.map(c=>c.id).join(),bends:JSON.stringify(b.routes[0].bends)}})()');
+ assert.deepEqual({...r},{version:2,pass:true,lit:true,ids:'r1,r2,r3,r4,r5',cores:'c1,c2',bends:'[[200,300]]'})
+});
+test('v1 projects already in browser storage load and save as v2',()=>{
+ memory.set('wirelab.projects.v1',JSON.stringify([v1()]));
+ assert.equal(run('(()=>{const b=storage.all()[0];checkFile(b);storage.save(b);return validate(b).pass&&storage.all().length===1&&storage.all()[0].version===2&&storage.all()[0].name==="My old wall"})()'),true)
+});

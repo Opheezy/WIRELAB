@@ -1,0 +1,152 @@
+// Plays the junction box exercise with native touch input in headless Chromium at phone sizes.
+// Set WIRELAB_SHOTS to a folder to keep screenshots.
+import {spawn} from 'node:child_process';
+import {createServer} from 'node:http';
+import {readFile,writeFile,mkdir,mkdtemp} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import assert from 'node:assert/strict';
+const root=new URL('../',import.meta.url),prefix='/practice-repo/',bad=[],shots=process.env.WIRELAB_SHOTS;
+const types={js:'text/javascript',css:'text/css',svg:'image/svg+xml',html:'text/html'};
+const server=createServer(async(req,res)=>{try{if(!req.url.startsWith(prefix))throw Error();const f=req.url.slice(prefix.length)||'index.html',data=await readFile(new URL(f,root));res.setHeader('Content-Type',types[f.split('.').pop()]||'application/json');res.end(data)}catch{bad.push(req.url);res.writeHead(404).end()}});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const exe=process.env.WIRELAB_BROWSER||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const proc=spawn(exe,[...(process.env.WIRELAB_ISOLATED_TEST?['--no-sandbox','--disable-breakpad','--disable-crash-reporter']:[]),'--headless','--disable-gpu','--no-first-run','--disable-extensions','--remote-debugging-port=0','--user-data-dir='+await mkdtemp(join(tmpdir(),'wirelab-')),'about:blank'],{windowsHide:true});
+const timer=setTimeout(()=>{console.error('Timed out');proc.kill();process.exit(1)},150000);
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+try{
+ const port=await new Promise((resolve,reject)=>{proc.stderr.on('data',c=>{const m=String(c).match(/DevTools listening on ws:\/\/127.0.0.1:(\d+)/);if(m)resolve(m[1])});proc.once('exit',c=>reject(Error('Browser exit '+c)));proc.once('error',reject)});
+ const tabs=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json(),ws=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);
+ let seq=0;const pending=new Map(),exceptions=[];
+ ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id)pending.get(m.id)?.(m);if(m.method==='Runtime.exceptionThrown')exceptions.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text)};
+ const call=async(method,params={})=>{const id=++seq,answer=new Promise(r=>pending.set(id,r));ws.send(JSON.stringify({id,method,params}));const m=await answer;pending.delete(id);if(m.error)throw Error(m.error.message);return m.result};
+ const js=async expression=>{const v=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(v.exceptionDetails)throw Error(v.exceptionDetails.exception.description+' in '+expression);return v.result.value};
+ const size=(width,height)=>call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:2,mobile:true});
+ const ready=async()=>{for(let i=0;i<100&&!await js('typeof openBench==="function"&&document.readyState==="complete"').catch(()=>false);i++)await wait(75)};
+ const shot=async name=>{if(!shots)return;await mkdir(shots,{recursive:true});await wait(450);await writeFile(join(shots,name+'.png'),Buffer.from((await call('Page.captureScreenshot',{format:'png'})).data,'base64'))};
+ const T=(type,p)=>call('Input.dispatchTouchEvent',{type,touchPoints:p?[{x:p[0],y:p[1],id:1}]:[]});
+ const tap=async p=>{await T('touchStart',p);await T('touchEnd');await wait(60)};
+ // The visible centre of an element, after checking a finger there would really hit it.
+ const spot=async expr=>{const r=await js(`(()=>{const n=${expr};if(!n)return null;n.scrollIntoView?.({block:'nearest',inline:'nearest'});const r=n.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,h=document.elementFromPoint(x,y);return {p:[x,y],hit:!!h&&(n===h||n.contains(h)||h.contains(n)),w:r.width,h:r.height}})()`);assert.ok(r,'missing '+expr);assert.ok(r.hit,'covered: '+expr);return r.p};
+ const button=async text=>tap(await spot(`[...document.querySelectorAll('button')].filter(n=>n.offsetParent!==null||n.closest('dialog[open]')).reverse().find(n=>n.textContent.trim().startsWith(${JSON.stringify(text)})&&n.getBoundingClientRect().width)`));
+ const end=(from,color)=>js(`view.ends.find(e=>e.other==='${from}'&&e.c.color==='${color}').ref`);
+ const toClient=p=>js(`(()=>{const m=stage.getScreenCTM();return [${p}.x*m.a+m.e,${p}.y*m.d+m.f]})()`);
+ const tipOf=async ref=>toClient(`restingPoint(view.ends.find(e=>e.ref===${JSON.stringify(ref)}))`);
+ const steps=async(a,z,n=7)=>{for(let i=1;i<=n;i++){await T('touchMove',[a[0]+(z[0]-a[0])*i/n,a[1]+(z[1]-a[1])*i/n]);await wait(12)}};
+ // Fingers sit 48px below the wire tip, as a person steering the visible tip would hold it.
+ const drag=async(ref,target,finish='touchEnd')=>{await wait(200);const a=await tipOf(ref);await T('touchStart',a);await steps(a,[target[0],target[1]+48]);const hold=await js('({aim:drag?.aim?.label,active:drag?.active})');await T(finish);await wait(60);return hold};
+ const circle=async(c,r,turns,finish='touchEnd')=>{const n=Math.ceil(Math.abs(turns)*24),at=i=>[c[0]+r*Math.cos(2*Math.PI*turns*i/n),c[1]+r*Math.sin(2*Math.PI*turns*i/n)];await T('touchStart',at(0));for(let i=1;i<=n;i++){await T('touchMove',at(i));await wait(8)}await T(finish);await wait(80)};
+ const nets=()=>js('JSON.stringify(b.routes.map(r=>r.cores.map(c=>[committed(b,r,c,"a"),committed(b,r,c,"z")])))');
+ const lit=()=>js('evaluate(b).loads.L1');
+ const splices=()=>js('partOf(b,"JB1").splices.map(s=>s.id+":"+s.cap+":"+s.tight).join()');
+
+ await call('Runtime.enable');await call('Page.enable');await size(390,844);await call('Emulation.setTouchEmulationEnabled',{enabled:true});
+ await call('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+prefix});await ready();
+
+ // 1. Build from an empty wall, using the coach for each step.
+ await tap(await spot('$("menu")'));await button('Guided practice');await button('Wire a light through a junction box');
+ assert.equal(await js('b.exercise'),'junction-box');
+ const wallPoint=async(x,y)=>js(`(()=>{const p=wall.createSVGPoint();p.x=${x};p.y=${y};const q=p.matrixTransform(wall.getScreenCTM());return [q.x,q.y]})()`);
+ await button('Pick up box');await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(310,220));assert.equal(await js('b.parts.filter(p=>p.type==="jbox").length'),1);
+ for(const id of ['P1','S1','L1']){await button('Pick up cable');assert.equal(await js('start'),id);await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(310,220))}
+ assert.equal(await js('b.routes.length'),3);assert.deepEqual(await js('partEntries(b,partOf(b,"JB1")).map(c=>c.entry.side)'),['left','bottom','right']);
+ await shot('1-wall-cables-run');
+ for(const [id,wires] of [['P1',[['Black','L'],['White','N'],['Green','G']]],['S1',[['Black','A'],['Red','B'],['Green','G']]],['L1',[['Black','L'],['White','N'],['Green','G']]]]){
+  await button('Open '+id);await wait(80);assert.equal(await js('benchId'),id);
+  for(const [color,t] of wires){const ref=await end('JB1',color),hold=await drag(ref,await toClient('view.spots.'+t));assert.ok(hold.aim.startsWith(t+' '),'aim '+hold.aim);assert.equal(await js(`(()=>{const e=getEnd(b,benchId,${JSON.stringify(ref)});return e.c[e.k]})()`),t)}
+  if(id==='P1')await shot('2-panel-terminals');
+  await button('Done')
+ }
+
+ // 2. Open the box by tapping its lid. Loose ends, canceled and missed drags change nothing.
+ await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(310,220));await wait(450);assert.equal(await js('benchId'),'JB1');assert.equal(await js('bench.open&&partOf(b,"JB1").open'),true);
+ await shot('3-box-open-loose');
+ assert.equal(await js('view.cables.map(c=>c.label).sort().join()'),'L1,P1,S1');
+ const loose=await nets(),saved=await js('JSON.stringify(b)'),undoDepth=await js('past.length');
+ const feed=await end('P1','Black'),feedS=await end('S1','Black'),red=await end('S1','Red'),blackL=await end('L1','Black');
+ let hold=await drag(feed,await tipOf(feedS),'touchCancel');assert.equal(hold.active,true);assert.ok(hold.aim);assert.equal(await js('JSON.stringify(b)'),saved);
+ const mid=await toClient('({x:view.W/2,y:view.T+60})');await drag(feed,mid);assert.equal(await js('JSON.stringify(b)'),saved);assert.equal(await js('past.length'),undoDepth);
+ assert.equal(await js('camera'),null,'dragging a wire must not pan the wall');
+
+ // 3. Ground by dragging, then a twist on the dial.
+ const g=[await end('P1','Green'),await end('S1','Green'),await end('L1','Green')];
+ await drag(g[0],await tipOf(g[1]));assert.equal(await splices(),'W1:null:false');
+ hold=await drag(g[2],await toClient('view.spots.W1'));assert.equal(hold.aim,'W1');assert.equal(await nets(),loose);
+ await shot('4-gathered-choose-cap');
+ assert.equal(await js('document.querySelector("[data-capchoice=orange]").disabled'),true);
+ await tap(await spot('document.querySelector("[data-capchoice=yellow]")'));assert.equal(await nets(),loose);
+ await circle(await spot('$("dial")'),42,.4);assert.equal(await splices(),'W1:yellow:false','a short twist must not seat the cap');
+ await circle(await spot('$("dial")'),42,.7,'touchCancel');assert.equal(await nets(),loose,'a canceled twist must not seat the cap');
+ { // hold part-way for the picture
+  const c=await spot('$("dial")');await T('touchStart',[c[0]+42,c[1]]);for(let i=1;i<=12;i++)await T('touchMove',[c[0]+42*Math.cos(i*.3),c[1]+42*Math.sin(i*.3)]);await shot('5-twisting');await T('touchCancel');await wait(60)}
+ await circle(await spot('$("dial")'),42,.85);assert.equal(await splices(),'W1:yellow:true');assert.notEqual(await nets(),loose);
+
+ // 4. Neutral by tapping, with the one-handed button. Feed with a twist on the cap itself.
+ const nP=await end('P1','White'),nL=await end('L1','White');
+ await tap(await tipOf(nP));await tap(await tipOf(nL));await button('orange');await button('Tighten cap');assert.equal(await splices(),'W1:yellow:true,W2:orange:true');
+ await drag(feed,await tipOf(feedS));await button('orange');
+ await circle(await toClient('({x:view.spots.W3.x,y:view.spots.W3.y-8})'),30,.85);assert.equal(await splices(),'W1:yellow:true,W2:orange:true,W3:orange:true');
+ const locked=await js('JSON.stringify(b)');await drag(g[0],mid).catch(()=>{});assert.equal(await js('JSON.stringify(b)'),locked,'capped wires stay put');
+ await shot('6-one-splice-left');
+
+ // 5. Close with one splice open: the light stays off.
+ await button('Close lid');await wait(500);assert.equal(await js('bench.open||partOf(b,"JB1").open'),false);
+ await tap(await spot('$("power")'));await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(310,450));
+ assert.equal(await js('b.power&&partOf(b,"S1").on'),true);assert.equal(await lit(),false);await shot('7-closed-light-off');
+
+ // 6. Reopen, finish, and work the switch from inside the box.
+ await tap(await wallPoint(310,220));await wait(450);assert.equal(await splices(),'W1:yellow:true,W2:orange:true,W3:orange:true');
+ { // hold part-way for the picture, then let the system cancel it
+  await wait(200);const a=await tipOf(red),z=await tipOf(blackL);await T('touchStart',a);await steps(a,[z[0]-14,z[1]+56]);await shot('11-mid-drag');await T('touchCancel');await wait(60)}
+ hold=await drag(red,await tipOf(blackL));assert.ok(hold.aim);await button('orange');assert.equal(await lit(),false);
+ await circle(await spot('$("dial")'),42,.85);assert.equal(await lit(),true);await shot('8-repaired-light-on');
+ await button('S1 on');assert.equal(await lit(),false);await button('S1 off');assert.equal(await lit(),true);
+ await button('Close lid');await wait(500);await js('wall.scrollIntoView({block:"center"})');await shot('9-closed-light-on');assert.equal(await js('nextStep(b).done&&validate(b).pass'),true);
+
+ // 7. One undo takes the last cap off, redo seats it again. Both views agree.
+ await tap(await spot('$("undo")'));assert.equal(await lit(),false);assert.equal(await js('getSplice(b,"JB1","W4").tight'),false);assert.equal(await js('b.power&&partOf(b,"S1").on'),true);
+ await tap(await spot('$("redo")'));assert.equal(await lit(),true);await tap(await spot('$("undo")'));assert.equal(await lit(),false);
+
+ // Moving the box with a finger and rotating it leave every connection alone.
+ {await js('wall.scrollIntoView({block:"center"})');const held=await nets(),a=await wallPoint(310,220);await T('touchStart',a);await steps(a,await wallPoint(250,150));await T('touchEnd');await wait(80);
+  assert.notEqual(await js('partOf(b,"JB1").x'),310);assert.equal(await nets(),held);await tap(await wallPoint(250,150));await wait(450);await button('Box options');await button('Rotate');await tap(await spot('$("close")'));await button('Close lid');await wait(500);
+  assert.equal(await js('partOf(b,"JB1").angle'),90);assert.equal(await nets(),held);await js('scrollTo(0,0)');await tap(await spot('$("undo")'));await tap(await spot('$("undo")'));assert.equal(await js('partOf(b,"JB1").x'),310);assert.equal(await nets(),held)}
+
+ // 8. Save and reload with the last splice unfinished: board and box interior match.
+ await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(310,220));await wait(450);
+ const before=await js('JSON.stringify(b)'),inside=await js('stage.innerHTML');await button('‹ Wall');await shot('12-wall-lid-off');await js('$("view").value="Schematic";draw()');await shot('13-schematic');await js('$("view").value="Physical wall";draw()');await tap(await spot('$("save")'));
+ const wallBefore=await js('wall.innerHTML');await call('Page.reload');await wait(400);await ready();
+ assert.equal(await js('JSON.stringify(b)'),before);assert.equal(await js('wall.innerHTML'),wallBefore);
+ await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(310,220));await wait(300);assert.equal(await js('stage.innerHTML'),inside);
+
+ // 9. Removing a cap takes a full counter-clockwise circle, and is undone in one step.
+ await js('closeBench()');await js('openBench("JB1")');await wait(450);
+ await tap(await toClient('view.spots.W1'));await circle(await spot('$("dial")'),42,.85);assert.equal(await js('getSplice(b,"JB1","W1").tight'),true,'clockwise must not remove a cap');
+ await circle(await spot('$("dial")'),42,-.85);assert.equal(await js('getSplice(b,"JB1","W1").tight'),false);
+ await tap(await spot('$("benchundo")'));assert.equal(await js('getSplice(b,"JB1","W1").tight'),true);
+
+ // 10. Troubleshooting: one loose end, hint on request, repaired under power.
+ await js('closeBench()');await js('scrollTo(0,0)');await tap(await spot('$("menu")'));await button('Troubleshooting');await button('Junction box · one loose end');
+ assert.equal(await lit(),false);assert.match(await js('$("coach").textContent'),/Find the fault/);
+ await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(310,220));await wait(450);
+ assert.equal(await js('view.ends.filter(e=>!e.c[e.k]).length'),1);await shot('10-troubleshooting');
+ const old=await js('(()=>{const e=view.ends.find(e=>e.other==="S1"&&e.c.color==="Red");return e.c[e.k]})()');
+ await tap(await toClient('view.spots.'+old));await button('Remove cap');
+ await drag(await end('S1','Red'),await tipOf(await end('L1','Black')));await button('orange');await button('Tighten cap');assert.equal(await lit(),true);
+
+ // 11. Smaller phones: every loose end is clear of its neighbours, on screen, and the tray fits.
+ for(const [w,h] of [[390,664],[360,640],[320,568]]){
+  await size(w,h);await js('activate(assignment("Guided practice","junction-box","splice"));openBench("JB1")');await wait(450);
+  const r=await js(`(()=>{const m=stage.getScreenCTM(),s=stage.getBoundingClientRect(),p=Object.values(view.homes).map(q=>[q.x*m.a+m.e,q.y*m.d+m.f]);let gap=999;p.forEach((a,i)=>p.slice(i+1).forEach(z=>gap=Math.min(gap,Math.hypot(a[0]-z[0],a[1]-z[1]))));return {gap,inside:p.every(q=>q[0]>s.left+20&&q[0]<s.right-20&&q[1]>s.top+20&&q[1]<s.bottom-20),wide:document.documentElement.scrollWidth}})()`);
+  assert.ok(r.gap>=32,w+'x'+h+' gap '+r.gap);assert.ok(r.inside);assert.ok(r.wide<=w,'sideways scroll '+r.wide);
+  const a=await end('P1','Black');await drag(a,await tipOf(await end('S1','Black')));await button('orange');
+  assert.ok(await js('(()=>{const t=$("tray").getBoundingClientRect();return [...$("tray").querySelectorAll("button,#dial")].every(n=>{const r=n.getBoundingClientRect();return r.bottom<=t.bottom+1&&r.right<=t.right+1})})()'),'tray overflow '+w);
+  await shot('size-'+w+'x'+h);await circle(await spot('$("dial")'),38,.85);assert.equal(await splices(),'W1:orange:true')
+ }
+ // 12. A v1 project left in storage by the prototype opens and upgrades.
+ await js(`(()=>{closeBench();const o=assignment('Practical exam');const s=solve(o);s.version=1;s.id='legacy';s.name='Old wall';s.routes.forEach(r=>r.cores.forEach(c=>delete c.id));localStorage.setItem('wirelab.projects.v1',JSON.stringify([s]));localStorage.setItem('wirelab.active','legacy');})()`);
+ await call('Page.reload');await wait(400);await ready();assert.equal(await js('b.name+b.version+validate(b).pass'),'Old wall2true');
+
+ assert.deepEqual(exceptions,[]);assert.deepEqual(bad,[]);
+ console.log('PASS: guided build, terminals, loose/canceled/missed drags, drag and tap splicing, dial and on-cap twist, partial twist, power and switch, undo/redo, reload match, cap removal, troubleshooting, 390/360/320px layouts, v1 upgrade');ws.close()
+}finally{clearTimeout(timer);proc.kill();server.closeAllConnections();server.close()}
