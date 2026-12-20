@@ -205,6 +205,7 @@ function settle(ref,from){
 function bindGesture(node){node.onpointermove=moveGesture;node.onpointerup=endGesture;node.onpointercancel=e=>{if((drag||twist)?.id===e.pointerId)cancelGesture()}}
 function cancelGesture(){drag=twist=null;renderBench()}
 stage.onpointerdown=e=>{
+ if(e.isPrimary&&(drag||twist))cancelGesture(); // a finger that never reported lifting
  if(drag||twist||e.button>0)return;
  const node=e.target.closest('[data-splice],[data-end],[data-terminal]'),splice=node?.dataset.splice&&getSplice(b,benchId,node.dataset.splice);
  if(splice?.cap){const m=stage.getScreenCTM(),s=view.spots[splice.id];return startTwist(e,stage,splice.id,s.x*m.a+m.e,(s.y-8)*m.d+m.f,node)}

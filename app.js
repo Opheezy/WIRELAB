@@ -1,6 +1,8 @@
 const $=id=>document.getElementById(id),wall=$('wall'),sheet=$('sheet'),body=$('body');
 let b=storage.all().find(p=>p.id===localStorage.getItem('wirelab.active'))||board(),past=[],future=[],tool='Select',selected='',start='',bends=[],wireKind='14/2',preview=null,camera=null;
 let toastTimer=0;
+// Fingers on the wall now: where each one is, and what it first touched.
+const pointers=new Map();
 // Messages fade after a moment, but stay while a tool is waiting for a tap.
 function msg(s){$('message').textContent=s;$('toast').className='';clearTimeout(toastTimer);toastTimer=setTimeout(()=>{if(tool==='Select')$('toast').className='hide'},4500)}
 function save(){try{storage.save(b)}catch{msg('Storage unavailable. Export your project from the menu.')}}
@@ -11,14 +13,23 @@ function draw(){let r=evaluate(b);tripText='';if(b.power&&!b.breakerOpen&&r.shor
  drawWall();$('project').textContent=b.name;$('count').textContent=b.parts.length+(b.parts.length===1?' part · ':' parts · ')+b.routes.length+(b.routes.length===1?' cable':' cables');$('power').textContent=b.tripped?'⚠ Tripped':b.power?(b.breakerOpen?'Breaker off':'⚡ On'):'⚡ Off';$('power').setAttribute('aria-label',powerLabel());$('power').className=b.power&&!b.tripped?'live':'';$('undo').disabled=!past.length;$('redo').disabled=!future.length;document.querySelectorAll('[data-tool]').forEach(el=>el.classList.toggle('active',el.dataset.tool===tool));$('cancel').hidden=tool==='Select';drawCoach();if(typeof renderBench==='function')renderBench()}
 function drawWall(){
  const on=xrayOn();document.body.classList.toggle('xraying',on);$('xray').setAttribute('aria-pressed',on);
- if(on)drawXray();else wall.innerHTML=renderWall(b,$('view').value,selected);wall.setAttribute('viewBox',(camera||[0,0,b.width,b.height]).join(' '))}
+ if(on)drawXray();else paint(renderWall(b,$('view').value,selected));aim()}
+const aim=()=>wall.setAttribute('viewBox',(camera||[0,0,b.width,b.height]).join(' '));
+// Swaps in a new picture. What a finger is touching stays in the page, hidden, because some phones stop reporting
+// a touch once the thing it began on is gone.
+function paint(html){
+ const held=[...pointers.values()].map(f=>f.target);
+ for(const n of [...wall.childNodes])if(held.some(t=>n.contains(t)))n.style.display='none';else n.remove();
+ wall.insertAdjacentHTML('afterbegin',html)}
+// Follows a pan or zoom. The picture itself is only redrawn when X-ray needs to show something new.
+function moveView(){if(xrayOn()&&xrayStale())drawWall();else aim()}
 const powerLabel=()=>b.tripped?'⚠ Breaker tripped':b.power?(b.breakerOpen?'○ Breaker open':'● Power on'):'○ Power off';
 // Wiring and layout changes go through edit() and can be undone. A failed edit changes nothing.
 function edit(fn){let before=clone(b);try{fn();tidyBoxes(b)}catch(e){b=before;throw e}past.push(before);if(past.length>100)past.shift();future=[];draw();save()}
 // Operating the board (power, breaker, switches, lids) is not wiring, so undo skips over it.
 function operate(fn){fn();draw();save()}
 function stepHistory(from,to){if(!from.length)return;const now=b;to.push(clone(now));b=from.pop();for(const k of ['power','tripped','breakerOpen'])b[k]=now[k];for(const p of b.parts){const q=partOf(now,p.id);if(q?.type===p.type){p.on=q.on;if(p.type==='jbox')p.open=q.open}}draw();save()}
-function activate(next){save();b=next;past=[];future=[];camera=null;selected=start='';tool='Select';coachShown='';sheet.close();closeBench();draw();save();msg(b.exercise?'Follow the steps above the wall, or work ahead on your own.':b.mode?'Assignment: S1 controls L1. Use Test to evaluate your work.':'Tap a part to inspect its terminals. Drag a part to move it.')}
+function activate(next){dropGesture();save();b=next;past=[];future=[];camera=null;selected=start='';tool='Select';coachShown='';sheet.close();closeBench();draw();save();msg(b.exercise?'Follow the steps above the wall, or work ahead on your own.':b.mode?'Assignment: S1 controls L1. Use Test to evaluate your work.':'Tap a part to inspect its terminals. Drag a part to move it.')}
 function setTool(t){tool=t;start='';bends=[];selected='';sheet.close();closeBench();draw();msg(t==='Route'?'Tap the first component, tap the wall for bends, then tap the destination.':TYPES[t]?'Tap the wall to place '+names[t]+'.':t==='Move'?'Tap a component, then tap its new position.':'Drag components or tap to inspect. Drag empty space to pan.')}
 // Problems show inside the open sheet, or as a message on the wall.
 function tell(text){if(!sheet.open)return msg(text);document.querySelector('#body .warn')?.remove();const n=document.createElement('p');n.className='warn';n.setAttribute('role','alert');n.textContent=text;body.prepend(n);n.scrollIntoView({block:'nearest'})}
@@ -139,7 +150,7 @@ function settings(){dialog('Board settings');let nm=input('Project name',b.name)
 $('file').onchange=async e=>{try{let p=checkFile(JSON.parse(await e.target.files[0].text()));p.id=uid();activate(p)}catch(err){msg(err.message);sheet.close()}e.target.value=''};
 $('menu').onclick=menu;$('close').onclick=()=>sheet.close();$('cancel').onclick=()=>{setTool('Select');msg('Canceled.')};
 // Tap outside to close, but only when the touch began there. The tap that opens a sheet must not close it.
-let outside=false;sheet.onpointerdown=e=>outside=e.target===sheet;sheet.onclick=e=>{if(outside&&e.target===sheet)sheet.close();outside=false};$('view').onchange=()=>{camera=null;flight++;if(xrayOn())setTool('Select');draw()};$('xray').onclick=toggleXray;addEventListener('resize',()=>{if(xrayOn())drawWall()});$('power').onclick=()=>{if(b.tripped)return test();operate(()=>b.power=!b.power);if(b.tripped)test()};
+let outside=false;sheet.onpointerdown=e=>outside=e.target===sheet;sheet.onclick=e=>{if(outside&&e.target===sheet)sheet.close();outside=false};$('view').onchange=()=>{dropGesture();camera=null;flight++;if(xrayOn())setTool('Select');draw()};$('xray').onclick=toggleXray;addEventListener('resize',()=>{if(xrayOn())drawWall()});$('power').onclick=()=>{if(b.tripped)return test();operate(()=>b.power=!b.power);if(b.tripped)test()};
 for(let id of ['undo','redo'])$(id).onclick=()=>id==='undo'?stepHistory(past,future):stepHistory(future,past);
 for(let t of ['light','jbox','switch','switch3','switch4','socket','gfci','disconnect','smoke','panel','splice']){let n=btn('',()=>setTool(t),$('parts'),'item');n.dataset.tool=t;n.draggable=true;n.ondragstart=e=>e.dataTransfer.setData('text/plain',t);n.innerHTML=mini(t)+'<span>'+({light:'Light',jbox:'Octagon',switch:'Switch',switch3:'3-way',switch4:'4-way',socket:'Outlet',gfci:'GFCI',disconnect:'Disconnect',smoke:'Smoke',panel:'Panel',splice:'Connector'})[t]+'</span>';if(t!=='panel')n.firstChild.setAttribute('viewBox',['light','jbox','smoke'].includes(t)?'-48 -48 96 96':'-58 -58 116 116');n.setAttribute('aria-label','Place '+names[t])}
 for(const [txt,t,fn,icon] of [['Select','Select',()=>setTool('Select'),'<path d="M5 3l5 16 2.5-6.5L19 10z"/>'],['Cable','Route',routing,'<path d="M5 3v5a4 4 0 0 0 4 4h6a4 4 0 0 1 4 4v5M2.500 6h5M16.500 18h5"/>'],['Test','Test',test,'<path d="M13 2L5 14h6l-1 8 8-12h-6z"/>'],['Practice','Practice',practice,'<path d="M2 9l10-5 10 5-10 5zM6 11.500V17c3 2.500 9 2.500 12 0v-5.500M22 9v6"/>'],['Hint','Hint',()=>b.exercise?coachGo(coachStep()):b.mode==='Guided practice'?hint():help(),ICON.help]]){const n=btn('',fn,$('tools'));n.dataset.tool=t;n.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icon+'</svg>'+txt}

@@ -95,7 +95,7 @@ function corePath(b,r,c,run){
 const GAP=4;
 function electrons(d,amps,look,fault){
  const dots=(cls,style)=>`<path class="electron ${cls}" d="${d}" style="${style}"/><path class="electron shine ${cls}" d="${d}" style="${style}"/>`;
- if(!amps)return dots('still','');
+ if(!amps)return `<path class="electron still" d="${d}"/>`;
  const v=fault?17:2.6+6*Math.sqrt(Math.min(1,Math.abs(amps)/look.most)),sign=amps>0?-1:1,now=look.now/1000,time=look.ac?1.5:GAP/v;
  return dots(look.ac?'sway':'go',`--d:${(sign*(look.ac?v*.9:GAP)).toFixed(2)}px;animation-duration:${time.toFixed(3)}s;animation-delay:-${(now%(time*2)).toFixed(3)}s`)
 }
@@ -155,13 +155,20 @@ const XRAY_TEXT=(flow,stage,any)=>!any?'No cables yet. Wire this wall, or solve 
 
 // --- Controls. These run only in the app.
 let xrayMade='',xrayFlowAt='',xrayFlowNow=null,flight=0,faultTimer=0,xrayMoving=false,xrayFrames=0;
+let drawnLook=null;
+// True when the view has left the part that was drawn, or the covers should look more or less solid.
+function xrayStale(){
+ const d=drawnLook,v=viewNow(),w=wall.clientWidth/v.s/2,h=wall.clientHeight/v.s/2,l=xrayLook(v.s,fitScale()),r=n=>Math.round(n*20)/20;
+ if(!d||r(l.jacket)!==d.jacket||r(l.skin)!==d.skin||l.stage!==d.stage)return true;if(l.jacket===1)return false;
+ return v.x-w<d.view[0]||v.y-h<d.view[1]||v.x+w>d.view[0]+d.view[2]||v.y+h>d.view[1]+d.view[3]
+}
 const xrayOn=()=>$('view').value==='X-ray';
 function currentFlow(){const k=JSON.stringify([b.parts,b.routes,b.power,b.tripped,b.breakerOpen,b.rules,XRAY.outlets,XRAY.fault]);if(k!==xrayFlowAt){xrayFlowAt=k;xrayFlowNow=xrayFlow(b,XRAY)}return xrayFlowNow}
 const fitScale=()=>Math.min(wall.clientWidth/b.width,wall.clientHeight/b.height)||1;
 function drawXray(){
- const cam=camera||[0,0,b.width,b.height],w=wall.clientWidth||1,h=wall.clientHeight||1,px=Math.min(w/cam[2],h/cam[3]),look=xrayLook(px,fitScale()),flow=currentFlow();
- const cx=cam[0]+cam[2]/2,cy=cam[1]+cam[3]/2;Object.assign(look,{view:[cx-w/px/2,cy-h/px/2,w/px,h/px],ac:XRAY.ac,now:performance.now(),most:Math.max(.1,...Object.values(flow.amps).map(Math.abs).filter(v=>v<FAULT_AMPS/2))});
- wall.innerHTML=renderWall(b,'X-ray',selected,{jacket:look.jacket,layer:look.jacket<1?xrayLayer(b,flow,look):''});
+ const cam=camera||[0,0,b.width,b.height],w=wall.clientWidth||1,h=wall.clientHeight||1,px=Math.min(w/cam[2],h/cam[3]),look=xrayLook(px,fitScale()),flow=currentFlow(),far=1.9;for(const k of ['jacket','skin'])look[k]=Math.round(look[k]*20)/20;
+ const cx=cam[0]+cam[2]/2,cy=cam[1]+cam[3]/2;Object.assign(look,{view:[cx-w/px/2*far,cy-h/px/2*far,w/px*far,h/px*far],ac:XRAY.ac,now:performance.now(),most:Math.max(.1,...Object.values(flow.amps).map(Math.abs).filter(v=>v<FAULT_AMPS/2))});
+ drawnLook=look;paint(renderWall(b,'X-ray',selected,{jacket:look.jacket,layer:look.jacket<1?xrayLayer(b,flow,look):''}));
  const made=JSON.stringify([look.stage,XRAY,flow.on,flow.fault,!!b.routes.length]);if(made!==xrayMade){xrayMade=made;xrayPanel(look.stage,flow)}
 }
 function xrayPanel(stage,flow){
@@ -178,7 +185,7 @@ function xrayGo(stage,at){
  const s1=stage?xraySize(stage,fitScale()):fitScale(),c1=stage?at||xrayFocus(b,currentFlow(),camera?c0:null):[b.width/2,b.height/2],set=(s,c)=>camera=[c[0]-w/s/2,c[1]-h/s/2,w/s,h/s],mine=++flight,t0=performance.now();
  const done=()=>{xrayMoving=false;if(stage)set(s1,c1);else camera=null;drawWall()};if(matchMedia('(prefers-reduced-motion: reduce)').matches)return done();
  xrayMoving=true;xrayFrames=0;const tick=now=>{if(mine!==flight||!xrayOn()){if(mine===flight)xrayMoving=false;return}xrayFrames++;const t=Math.min(1,Math.max(0,(now-t0)/700)),k=t*t*(3-2*t);if(t===1)return done();
-  const s=s0*(s1/s0)**k,m=Math.abs(s1-s0)<1e-6?k:(1/s0-1/s)/(1/s0-1/s1);set(s,[c0[0]+(c1[0]-c0[0])*m,c0[1]+(c1[1]-c0[1])*m]);drawWall();requestAnimationFrame(tick)};requestAnimationFrame(tick)
+  const s=s0*(s1/s0)**k,m=Math.abs(s1-s0)<1e-6?k:(1/s0-1/s)/(1/s0-1/s1);set(s,[c0[0]+(c1[0]-c0[0])*m,c0[1]+(c1[1]-c0[1])*m]);moveView();requestAnimationFrame(tick)};requestAnimationFrame(tick)
 }
 // What one wire is for and what it is doing now.
 function wireCard(r,c){
@@ -196,7 +203,7 @@ function cableCard(r){const flow=currentFlow();dialog(cableKind(r)+' · '+r.a+' 
 // A picture only. The board itself is not changed.
 function showFault(r){
  const on=currentFlow().state.loads,near=[r.a,r.z].find(id=>on[id]),id=near||b.parts.find(p=>isLoad(p)&&on[p.id])?.id;if(!b.power||!id)return msg('Turn on power and a light first. Then this can show a fault.');
- XRAY.fault=id;const p=partOf(b,id),flow=currentFlow();xrayGo(2,[p.x,p.y]);clearTimeout(faultTimer);
+ dropGesture();XRAY.fault=id;const p=partOf(b,id),flow=currentFlow();xrayGo(2,[p.x,p.y]);clearTimeout(faultTimer);
  faultTimer=setTimeout(()=>{XRAY.fault='';if(xrayOn()){drawXray();msg(flow.fault?.path?'A real breaker trips in a split second here. Green gave the surge a way home.':'With no ground, nothing trips and '+id+' stays dangerous to touch.')}},7000)
 }
 function toggleXray(){$('view').value=xrayOn()?'Physical wall':'X-ray';$('view').onchange()}

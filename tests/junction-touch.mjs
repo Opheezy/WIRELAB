@@ -231,6 +231,30 @@ try{
  await js(trainer);await js('(()=>{const s=solve(b);s.power=true;s.parts.filter(isSwitch).forEach(p=>p.on=p.type==="switch");activate(s)})()');await wait(100);
  await tap(await spot('$("xray")'));assert.equal(await js('$("view").value'),'X-ray');assert.equal(await lookNow(),0);assert.equal(await js('document.querySelectorAll(".xray").length'),0);await wait(4600);await shot('xray-1-wall');
  const r=await js('(()=>{const r=wall.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()');
+ // One finger pans without zooming, two zoom, and a finger that never reports lifting is forgotten.
+ {const V=()=>js('viewNow()'),near=(a,z,e=.02)=>Math.abs(a-z)<=e*Math.max(1,Math.abs(z)),C=[r[0],r[1]+150],under=p=>js('(()=>{const q=point('+p+');return [q.x,q.y]})()');
+ const pinch=async(from,to,n=10,dx=0)=>{await T2('touchStart',[C[0]-from,C[1]],[C[0]+from,C[1]]);for(let i=1;i<=n;i++){const d=from+(to-from)*i/n;await T2('touchMove',[C[0]-d+dx*i/n,C[1]],[C[0]+d+dx*i/n,C[1]]);await wait(16)}};
+ for(const mode of ['Physical wall','X-ray','Physical wall'])for(let round=0;round<4;round++){
+  await js('$("view").value='+JSON.stringify(mode)+';$("view").onchange()');await wait(60);const v0=await V(),mid=await under(C);
+  await pinch(40,100);await wait(40);const v1=await V(),now=await under(C);assert.ok(near(v1.s/v0.s,2.5,.06),mode+' pinch zoom '+v1.s/v0.s);assert.ok(Math.hypot(now[0]-mid[0],now[1]-mid[1])<6,'the point between the fingers stays put');
+  // Lift one finger: no jump, and the other goes on panning at the same zoom.
+  await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[{x:C[0]+100,y:C[1],id:2}]});await wait(40);const v2=await V();assert.ok(near(v2.s,v1.s,.001)&&near(v2.x,v1.x,.001)&&near(v2.y,v1.y,.001),'lifting a finger must not move the wall');
+  for(let i=1;i<=6;i++){await T('touchMove',[C[0]-100+i*8,C[1]]);await wait(16)}await wait(60);const v3=await V();assert.ok(near(v3.s,v1.s)&&near((v1.x-v3.x)*v3.s,48,.1),'pan after pinch '+(v1.x-v3.x)*v3.s);await T('touchEnd');
+  // Lose a finger on purpose, flip X-ray, then pan with one finger.
+  await js('wall.dispatchEvent(new PointerEvent("pointerdown",{pointerId:77,pointerType:"touch",isPrimary:true,clientX:'+C[0]+',clientY:'+(C[1]-90)+'}))');const s4=await V();
+  await T('touchStart',[C[0]-60,C[1]+60]);for(let i=1;i<=6;i++){await T('touchMove',[C[0]-60+i*12,C[1]+60]);await wait(16)}await T('touchEnd');await wait(40);const s5=await V();assert.ok(near(s5.s,s4.s),mode+' one finger zoomed');assert.equal(await js('pointers.size+String(gesture)'),'0null');assert.equal(await js('sheet.open'),false);
+ }
+ await js('$("view").value="Physical wall";$("view").onchange()');
+ // Nothing moves in the page behind the app, and the wall cannot be thrown off screen.
+ await pinch(40,130);await T2('touchEnd');for(let k=0;k<6;k++){await T('touchStart',[r[0]-120,r[1]+200]);for(let i=1;i<=5;i++){await T('touchMove',[r[0]-120+i*50,r[1]+200]);await wait(10)}await T('touchEnd')}
+ assert.ok(await js('(()=>{const v=viewNow();return v.x>=0&&v.x<=b.width&&v.y>=0&&v.y<=b.height})()'));assert.equal(await js('visualViewport.scale'),1);
+ // A second finger landing while a part is carried puts the part back and zooms instead.
+ await js('camera=null;draw()');const q=await js('(()=>{const p=partOf(b,"S3"),m=wall.createSVGPoint();m.x=p.x;m.y=p.y;const z=m.matrixTransform(wall.getScreenCTM());return [z.x,z.y]})()'),was=await js('JSON.stringify(b.parts)');
+ await T('touchStart',q);await steps(q,[q[0]+40,q[1]+40],5);await wait(40);await T2('touchStart',[q[0]+40,q[1]+40],[q[0]+120,q[1]+40]);await T2('touchMove',[q[0]+20,q[1]+40],[q[0]+150,q[1]+40]);await wait(40);await T2('touchEnd');assert.equal(await js('JSON.stringify(b.parts)'),was);assert.equal(await js('partNode("S3").getAttribute("transform")'),await js('"translate("+partOf(b,"S3").x+","+partOf(b,"S3").y+")"'));
+ // Speed on a slow phone: a chip six times slower than this computer's.
+ await call('Emulation.setCPUThrottlingRate',{rate:6});for(const mode of ['Physical wall','X-ray']){await js('$("view").value='+JSON.stringify(mode)+';$("view").onchange();if(xrayOn()){camera=null;setView({s:xraySize(2,fitScale()),...(([x,y])=>({x,y}))(xrayFocus(b,currentFlow(),null))});drawWall()}');
+  console.log(mode+' pan frame ms '+await js('(async()=>{const t=[];let l=performance.now();for(let i=0;i<40;i++){await new Promise(requestAnimationFrame);const n=performance.now();t.push(n-l);l=n;const v=viewNow();setView({...v,x:v.x+(i%2?2:-2)});moveView()}t.sort((a,b)=>a-b);return t[20].toFixed(0)+" typical, "+t[36].toFixed(0)+" slow"})()'))}
+ await call('Emulation.setCPUThrottlingRate',{rate:1});await js('$("view").value="X-ray";$("view").onchange()')}
  await T2('touchStart',[r[0]-20,r[1]],[r[0]+20,r[1]]);for(let i=1;i<=12;i++){await T2('touchMove',[r[0]-20-i*11,r[1]],[r[0]+20+i*11,r[1]]);await wait(12)}await T2('touchEnd');assert.ok(await lookNow()>=1,'pinching in must open the jacket');await shot('xray-pinched');
  await tap(await spot('$("fit")'));await wait(1000);assert.equal(await js('camera'),null);
  await stageBtn('Wires',1);await shot('xray-2-wires');await stageBtn('Copper',2);await shot('xray-3-copper');

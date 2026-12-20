@@ -50,3 +50,7 @@ label,.row,.pic{display:flex;align-items:center;justify-content:space-between;ga
 .halo2{stroke:#ffc23d;stroke-width:4.4;opacity:.5}.post{stroke:#20292c;stroke-width:.8}.post.h{fill:#c99a4b}.post.n{fill:#dfe4e2}.post.g{fill:#3f9b66}.xworks text{fill:#fff;font-size:3.6px;font-weight:700;text-anchor:middle;stroke:#1b2529;stroke-width:1;paint-order:stroke}.spark{fill:#ffdd55;opacity:.8}
 @media(prefers-reduced-motion:reduce){.electron.go,.electron.sway{animation:none}}
 .arrow{fill:#fff;stroke:#16232a;stroke-width:.35}.xbox .glow{fill:#ffd94f;fill-opacity:.4;stroke:none}#body div.cablepick{padding:12px 14px;border-radius:14px}@media(min-width:700px){#xpanel p{min-height:0}}
+/* The app does its own zooming, so a pinch or double tap never scales the page under it. */
+html,body,button,label,dialog,#parts,#sheet,#body,#strip{touch-action:pan-x pan-y}.canvas,.canvas button,.canvas select{touch-action:none}#wall{will-change:transform;contain:strict}.moving .electron{animation-play-state:paused}
+@media(pointer:coarse){#view,input,select,#body select{font-size:16px}}
+@media(max-width:500px) and (max-height:700px){#xray{width:44px;min-height:44px;padding:0;justify-content:center;font-size:0}}
