@@ -48,19 +48,20 @@ try{
  await tap(await spot('$("menu")'));await button('Guided practice');await button('Wire a light through a junction box');
  assert.equal(await js('b.exercise'),'junction-box');
  const wallPoint=async(x,y)=>js(`(()=>{const p=wall.createSVGPoint();p.x=${x};p.y=${y};const q=p.matrixTransform(wall.getScreenCTM());return [q.x,q.y]})()`);
- await button('Pick up box');await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(310,220));assert.equal(await js('b.parts.filter(p=>p.type==="jbox").length'),1);
- for(const id of ['P1','S1','L1']){await button('Pick up cable');assert.equal(await js('start'),id);await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(310,220))}
+ await button('Pick up box');await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(230,200));assert.equal(await js('b.parts.filter(p=>p.type==="jbox").length'),1);
+ for(const id of ['P1','S1','L1']){await button('Grab 14/');assert.equal(await js('start'),id);await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(230,200))}
  assert.equal(await js('b.routes.length'),3);assert.deepEqual(await js('partEntries(b,partOf(b,"JB1")).map(c=>c.entry.side)'),['left','bottom','right']);
  await shot('1-wall-cables-run');
  for(const [id,wires] of [['P1',[['Black','L'],['White','N'],['Green','G']]],['S1',[['Black','A'],['Red','B'],['Green','G']]],['L1',[['Black','L'],['White','N'],['Green','G']]]]){
   await button('Open '+id);await wait(80);assert.equal(await js('benchId'),id);
   for(const [color,t] of wires){const ref=await end('JB1',color),hold=await drag(ref,await toClient('view.spots.'+t));assert.ok(hold.aim.startsWith(t+' '),'aim '+hold.aim);assert.equal(await js(`(()=>{const e=getEnd(b,benchId,${JSON.stringify(ref)});return e.c[e.k]})()`),t)}
   if(id==='P1')await shot('2-panel-terminals');
+  if(id==='S1'){await tap(await tipOf(await end('JB1','White')));await button('Cap as spare');assert.equal(await js('partOf(b,"S1").splices[0].spare'),true)}
   await button('Done')
  }
 
  // 2. Open the box by tapping its lid. Loose ends, canceled and missed drags change nothing.
- await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(310,220));await wait(450);assert.equal(await js('benchId'),'JB1');assert.equal(await js('bench.open&&partOf(b,"JB1").open'),true);
+ await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(230,200));await wait(450);assert.equal(await js('benchId'),'JB1');assert.equal(await js('bench.open&&partOf(b,"JB1").open'),true);
  await shot('3-box-open-loose');
  assert.equal(await js('view.cables.map(c=>c.label).sort().join()'),'L1,P1,S1');
  const loose=await nets(),saved=await js('JSON.stringify(b)'),undoDepth=await js('past.length');
@@ -83,20 +84,20 @@ try{
  await circle(await spot('$("dial")'),42,.85);assert.equal(await splices(),'W1:yellow:true');assert.notEqual(await nets(),loose);
 
  // 4. Neutral by tapping, with the one-handed button. Feed with a twist on the cap itself.
- const nP=await end('P1','White'),nL=await end('L1','White');
- await tap(await tipOf(nP));await tap(await tipOf(nL));await button('orange');await button('Tighten cap');assert.equal(await splices(),'W1:yellow:true,W2:orange:true');
+ const nP=await end('P1','White'),nL=await end('L1','White'),nS=await end('S1','White');
+ await tap(await tipOf(nP));await tap(await tipOf(nL));await tap(await tipOf(nS));await button('yellow');await button('Tighten cap');assert.equal(await splices(),'W1:yellow:true,W2:yellow:true');
  await drag(feed,await tipOf(feedS));await button('orange');
- await circle(await toClient('({x:view.spots.W3.x,y:view.spots.W3.y-8})'),30,.85);assert.equal(await splices(),'W1:yellow:true,W2:orange:true,W3:orange:true');
+ await circle(await toClient('({x:view.spots.W3.x,y:view.spots.W3.y-8})'),30,.85);assert.equal(await splices(),'W1:yellow:true,W2:yellow:true,W3:orange:true');
  const locked=await js('JSON.stringify(b)');await drag(g[0],mid).catch(()=>{});assert.equal(await js('JSON.stringify(b)'),locked,'capped wires stay put');
  await shot('6-one-splice-left');
 
  // 5. Close with one splice open: the light stays off.
  await button('Close lid');await wait(500);assert.equal(await js('bench.open||partOf(b,"JB1").open'),false);
- await tap(await spot('$("power")'));await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(310,450));
+ await tap(await spot('$("power")'));await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(230,440));
  assert.equal(await js('b.power&&partOf(b,"S1").on'),true);assert.equal(await lit(),false);await shot('7-closed-light-off');
 
  // 6. Reopen, finish, and work the switch from inside the box.
- await tap(await wallPoint(310,220));await wait(450);assert.equal(await splices(),'W1:yellow:true,W2:orange:true,W3:orange:true');
+ await tap(await wallPoint(230,200));await wait(450);assert.equal(await splices(),'W1:yellow:true,W2:yellow:true,W3:orange:true');
  { // hold part-way for the picture, then let the system cancel it
   await wait(200);const a=await tipOf(red),z=await tipOf(blackL);await T('touchStart',a);await steps(a,[z[0]-14,z[1]+56]);await shot('11-mid-drag');await T('touchCancel');await wait(60)}
  hold=await drag(red,await tipOf(blackL));assert.ok(hold.aim);await button('orange');assert.equal(await lit(),false);
@@ -109,16 +110,16 @@ try{
  await tap(await spot('$("redo")'));assert.equal(await lit(),true);await tap(await spot('$("undo")'));assert.equal(await lit(),false);
 
  // Moving the box with a finger and rotating it leave every connection alone.
- {await js('wall.scrollIntoView({block:"center"})');const held=await nets(),a=await wallPoint(310,220);await T('touchStart',a);await steps(a,await wallPoint(250,150));await T('touchEnd');await wait(80);
-  assert.notEqual(await js('partOf(b,"JB1").x'),310);assert.equal(await nets(),held);await tap(await wallPoint(250,150));await wait(450);await button('Box options');await button('Rotate');await tap(await spot('$("close")'));await button('Close lid');await wait(500);
-  assert.equal(await js('partOf(b,"JB1").angle'),90);assert.equal(await nets(),held);await js('scrollTo(0,0)');await tap(await spot('$("undo")'));await tap(await spot('$("undo")'));assert.equal(await js('partOf(b,"JB1").x'),310);assert.equal(await nets(),held)}
+ {await js('wall.scrollIntoView({block:"center"})');const held=await nets(),a=await wallPoint(230,200);await T('touchStart',a);await steps(a,await wallPoint(200,320));await T('touchEnd');await wait(80);
+  assert.notEqual(await js('partOf(b,"JB1").x'),230);assert.equal(await nets(),held);await tap(await wallPoint(200,320));await wait(450);await button('Box options');await button('Rotate');await tap(await spot('$("close")'));await button('Close lid');await wait(500);
+  assert.equal(await js('partOf(b,"JB1").angle'),90);assert.equal(await nets(),held);await js('scrollTo(0,0)');await tap(await spot('$("undo")'));await tap(await spot('$("undo")'));assert.equal(await js('partOf(b,"JB1").x'),230);assert.equal(await nets(),held)}
 
  // 8. Save and reload with the last splice unfinished: board and box interior match.
- await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(310,220));await wait(450);
+ await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(230,200));await wait(450);
  const before=await js('JSON.stringify(b)'),inside=await js('stage.innerHTML');await button('‹ Wall');await shot('12-wall-lid-off');await js('$("view").value="Schematic";draw()');await shot('13-schematic');await js('$("view").value="Physical wall";draw()');await tap(await spot('$("save")'));
  const wallBefore=await js('wall.innerHTML');await call('Page.reload');await wait(400);await ready();
  assert.equal(await js('JSON.stringify(b)'),before);assert.equal(await js('wall.innerHTML'),wallBefore);
- await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(310,220));await wait(300);assert.equal(await js('stage.innerHTML'),inside);
+ await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(230,200));await wait(300);assert.equal(await js('stage.innerHTML'),inside);
 
  // 9. Removing a cap takes a full counter-clockwise circle, and is undone in one step.
  await js('closeBench()');await js('openBench("JB1")');await wait(450);
@@ -129,7 +130,7 @@ try{
  // 10. Troubleshooting: one loose end, hint on request, repaired under power.
  await js('closeBench()');await js('scrollTo(0,0)');await tap(await spot('$("menu")'));await button('Troubleshooting');await button('Junction box · one loose end');
  assert.equal(await lit(),false);assert.match(await js('$("coach").textContent'),/Find the fault/);
- await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(310,220));await wait(450);
+ await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(230,200));await wait(450);
  assert.equal(await js('view.ends.filter(e=>!e.c[e.k]).length'),1);await shot('10-troubleshooting');
  const old=await js('(()=>{const e=view.ends.find(e=>e.other==="S1"&&e.c.color==="Red");return e.c[e.k]})()');
  await tap(await toClient('view.spots.'+old));await button('Remove cap');

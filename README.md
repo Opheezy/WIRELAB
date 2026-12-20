@@ -20,8 +20,8 @@ Open `index.html` in a modern desktop browser, or run `node serve.mjs` in this f
 
 Open the workshop menu, choose **Guided practice**, then **Wire a light through a junction box**. The strip above the wall shows one step at a time and its button picks up the right tool. **Junction box · cables already run** skips to the splices. **Troubleshooting → Junction box · one loose end** starts with power on, a dark light and a fault inside the box. Its hints appear only when you ask.
 
-1. Place the box, then run a cable to it from P1, S1 and L1. Use the black, red and green switch cable for S1.
-2. Open each device and drag its bare ends onto the terminals.
+1. Place the box, then run a cable to it from P1, S1 and L1. Use 14/3 Romex for S1 and 14/2 for the others.
+2. Open each device and drag its bare ends onto the terminals. S1 does not need a neutral, so tap its white wire and choose **Cap as spare**.
 3. Tap the box lid. Labels show which cable each end belongs to. Drag one bare end onto another to gather them, and drag more onto the group.
 4. Choose a cap that holds that many wires, then circle clockwise on the dial or on the cap itself. Three quarters of a turn seats it. **Tighten cap** does the same with one tap. A green check marks a finished splice.
 5. Close the lid, turn on power and tap S1. Power, switches and lights are also live at the top of the open box.
@@ -29,6 +29,14 @@ Open the workshop menu, choose **Guided practice**, then **Wire a light through 
 Switches, lights, receptacles and the panel have room for splices too. Open one with **Wire and splice by hand** and cap wires that pass through it, such as the neutrals in a switch box.
 
 You can tap one end and then another instead of dragging. A seated cap locks its wires. Circle counter-clockwise, or use **Remove cap**, to take it off. Undo covers wiring and layout. It skips power, switches, breakers and lids, so one undo after a test takes off the last cap.
+
+## 3-way and 4-way switches
+
+**Guided practice** has lessons for a light controlled from two places with 3-way switches, and from three places with a 4-way between them. Power runs to the common of the first 3-way. The black and red wires of the 14/3 carry the travelers. The common of the last 3-way feeds the light. Cap the white neutrals together in each switch.
+
+On your own wall, set a load's control to **From several places** in Solver and pick the switches. Test then checks that every flip of any switch changes the light.
+
+Cables are named as on the jacket: 14/2 Romex has black and white, 14/3 adds red, and both include a ground, drawn green.
 
 ## Editing and saving
 
@@ -49,11 +57,11 @@ Projects autosave in this browser's local storage. Use the menu for named projec
 
 One idealized source has separate line, neutral and equipment-ground reference terminals. A breaker can open manually and latches on a detected line-to-neutral or line-to-ground short. A switch joins or separates its two contact terminals. Conductors and splices form equipotential nets. Lights and duplex receptacles require a line/neutral pair. A reversed pair can energize a load while failing validation. Grounding is checked separately.
 
-The solver handles radial runs, always-powered loads and arbitrary groups controlled by one single-pole switch. It generates terminal-level connections for a new board copy, then grades the result through the same validator as manual wiring. Validation evaluates every combination of up to eight switches and checks each assigned load, loose ends, grounding, polarity and shorts. A test evaluates hypothetical energized operation even when the main control is off. The physical preview uses the actual power and breaker states.
+The solver handles radial runs, always-powered loads, groups controlled by one single-pole switch, and groups controlled by two 3-way switches with any 4-way switches between them. It generates terminal-level connections for a new board copy, then grades the result through the same validator as manual wiring. Validation evaluates every combination of up to eight switches and checks each assigned load, loose ends, grounding, polarity and shorts. A test evaluates hypothetical energized operation even when the main control is off. The physical preview uses the actual power and breaker states.
 
-Each splice in a junction box is its own net and joins wires only while its cap is seated. The box itself joins nothing, and bonding of a metal box is not modeled. Cap wire counts are practice values, not manufacturer ratings. The exercise's switch cable omits a neutral at the switch. The solver can route through one junction box.
+Each splice in a junction box is its own net and joins wires only while its cap is seated. The box itself joins nothing, and bonding of a metal box is not modeled. Cap wire counts are practice values, not manufacturer ratings. Romex names set the wires in a cable. Gauge and ampacity are not checked. The solver can route through one junction box.
 
-The model excludes current, impedance, voltage drop, series-load behavior, overload timing, arc and ground-fault interrupter behavior, split duplex devices, multi-location switches, conduit capacity, terminal capacity, wire sizing and code compliance. The schematic is a terminal connection drawing. Its conductor paths may overlap. The solver can generate idealized individual runs that need different physical grouping in a real installation. Only one source is supported. Fully wired custom splice networks can be tested manually. Custom constraints and free-text blueprint interpretation are outside the solver.
+The model excludes current, impedance, voltage drop, series-load behavior, overload timing, arc and ground-fault interrupter behavior, split duplex devices, conduit capacity, terminal capacity, wire sizing and code compliance. The schematic is a terminal connection drawing. Its conductor paths may overlap. The solver can generate idealized individual runs that need different physical grouping in a real installation. Only one source is supported. Fully wired custom splice networks can be tested manually. Custom constraints and free-text blueprint interpretation are outside the solver.
 
 **Passing a simulated test does not establish installation safety or code compliance. Real installations require inspection and approval by a qualified instructor or professional before energizing.**
 
@@ -73,7 +81,7 @@ Run `node --test tests/circuit.test.cjs` for deterministic network and persisten
 ## Recommended next milestones
 
 1. Test on physical iPhones and Android devices with trade-school students. Refine dense cable selection and add terminal-probe continuity measurements.
-2. Add three-way and four-way switches with exhaustive traveler-state tests, then expand solver templates and instructor assignments.
+2. Add split receptacles and half-hot wiring, then expand solver templates and instructor assignments.
 3. Add cable grouping constraints, box fill and conductor sizing with instructor review.
 4. Add offline caching before expanding to blueprint import or AI-assisted explanations.
 

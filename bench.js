@@ -3,7 +3,6 @@
 const bench=$('bench'),stage=$('stage'),tray=$('traybody');
 const INK={Black:'#171c1e',White:'#f4f1e6',Green:'#2f9b5f',Red:'#d1452f'};
 const TURN=Math.PI*1.5,REACH=42,LIFT=48,MIN_STAGE=400;
-const TERMINAL_HELP={L:'line',N:'neutral',G:'ground',A:'contact A',B:'contact B',J:'joins all'};
 let benchId='',pick=null,drag=null,twist=null,view=null,noteText='',noteTimer=0,seated='';
 const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const buzz=n=>{try{navigator.vibrate?.(n)}catch{}};
@@ -46,7 +45,7 @@ function layout(){
    if(!own.length)at+=gap;
    const mid=(first+at-gap)/2;at+=gap*.35;
    const other=c.k==='a'?c.r.z:c.r.a,twins=b.routes.filter(r=>(r.a===benchId&&r.z===other)||(r.z===benchId&&r.a===other));
-   cables.push({side,r:c.r,k:c.k,label:other+(twins.length>1?' #'+(twins.indexOf(c.r)+1):''),kind:names[partOf(b,other).type],x:side==='left'?T:side==='right'?W-T:mid,y:side==='top'?T:side==='bottom'?H-T:mid})
+   cables.push({side,r:c.r,k:c.k,label:other+(twins.length>1?' #'+(twins.indexOf(c.r)+1):''),x:side==='left'?T:side==='right'?W-T:mid,y:side==='top'?T:side==='bottom'?H-T:mid})
   }
  }
  // Keep neighbouring bare ends far enough apart for a fingertip.
@@ -89,12 +88,12 @@ function wireArt(e){
  return `<g class="wire ${to.kind} ${on?'picked':''}" data-end="${esc(e.ref)}" ${!inCap?`role="button" tabindex="0" aria-label="${esc(name)}"`:''}><path class="hit" d="${d}"/><path class="edge" d="${d}"/><path class="ink" d="${d}" stroke="${INK[e.c.color]}"/><g class="tip" transform="translate(${to.x},${to.y})">${loose?'<circle class="ring" r="15"/>':''}<circle class="hit" r="${loose?25:inCap?1:17}"/><rect class="copper" x="-3" y="-11" width="6" height="15" rx="2.5"/></g></g>`
 }
 function spliceArt(s){
- const {x,y}=view.spots[s.id],n=spliceEnds(b,benchId,s.id).length,on=pick==='s:'+s.id,state=s.tight?(n>1?'done':'ready single'):s.cap?'ready':'open';
- return `<g class="splice ${state} ${on?'picked':''} ${seated===s.id?'justseated':''}" data-splice="${s.id}" transform="translate(${x},${y})" role="button" tabindex="0" aria-label="${s.id}, ${n} conductors, ${s.tight?s.cap+' cap seated':s.cap?s.cap+' cap not tightened':'no cap'}"><rect class="hit" x="-38" y="-46" width="76" height="92"/><ellipse class="halo" rx="33" ry="36"/>${s.cap?capArt(s.cap,s.tight?1:0,s.id):''}${s.tight&&n>1?'<g transform="translate(17,-19)"><circle r="9" fill="#2f9b5f" stroke="#fff" stroke-width="1.5"/><path d="M-4 0l3 3 5-6" fill="none" stroke="#fff" stroke-width="2.2"/></g>':''}${tagText(0,46,s.id+(s.tight?' · '+n+(n===1?' wire':' wires'):s.cap?' · twist':' · open'),state)}</g>`
+ const {x,y}=view.spots[s.id],n=spliceEnds(b,benchId,s.id).length,on=pick==='s:'+s.id,state=s.tight?(n>1||s.spare?'done':'ready single'):s.cap?'ready':'open';
+ return `<g class="splice ${state} ${on?'picked':''} ${seated===s.id?'justseated':''}" data-splice="${s.id}" transform="translate(${x},${y})" role="button" tabindex="0" aria-label="${s.id}, ${n} conductors, ${s.tight?s.cap+' cap seated':s.cap?s.cap+' cap not tightened':'no cap'}"><rect class="hit" x="-38" y="-46" width="76" height="92"/><ellipse class="halo" rx="33" ry="36"/>${s.cap?capArt(s.cap,s.tight?1:0,s.id):''}${s.tight&&(n>1||s.spare)?'<g transform="translate(17,-19)"><circle r="9" fill="#2f9b5f" stroke="#fff" stroke-width="1.5"/><path d="M-4 0l3 3 5-6" fill="none" stroke="#fff" stroke-width="2.2"/></g>':''}${tagText(0,46,s.id+(s.spare?' · spare':s.tight?' · '+n+(n===1?' wire':' wires'):s.cap?' · twist':' · open'),state)}</g>`
 }
 function terminalArt(t){
  const {x,y,w}=view.spots[t];
- return `<g class="terminal" data-terminal="${t}" transform="translate(${x},${y})" role="button" tabindex="0" aria-label="Terminal ${t}, ${TERMINAL_HELP[t]}"><rect class="hit" x="${-w/2-3}" y="-42" width="${w+6}" height="80"/><rect x="${-w/2}" y="-21" width="${w}" height="42" rx="8" class="plate"/><circle r="14" fill="${t==='G'?'#3f8f61':t==='N'?'#c3c8c6':'#c99a4b'}" stroke="#262d2e" stroke-width="2"/><path d="M-8 4L8 -4" stroke="#262d2e" stroke-width="3"/>${tagText(0,-32,t+' · '+TERMINAL_HELP[t])}</g>`
+ return `<g class="terminal" data-terminal="${t}" transform="translate(${x},${y})" role="button" tabindex="0" aria-label="Terminal ${terminalLabel(view.p.type,t)}"><rect class="hit" x="${-w/2-3}" y="-42" width="${w+6}" height="80"/><rect x="${-w/2}" y="-21" width="${w}" height="42" rx="8" class="plate"/><circle r="14" fill="${t==='G'?'#3f8f61':t==='N'?'#c3c8c6':['C','A1','A2'].includes(t)&&view.p.type!=='switch'?'#4a5052':'#c99a4b'}" stroke="#262d2e" stroke-width="2"/><path d="M-8 4L8 -4" stroke="#262d2e" stroke-width="3"/>${tagText(0,-32,terminalLabel(view.p.type,t))}</g>`
 }
 function renderBench(){
  if(!bench.open)return;
@@ -103,12 +102,12 @@ function renderBench(){
  const {p,W,H,T}=view,focus=document.activeElement?.closest?.('#stage [tabindex]'),at=focus&&{...focus.dataset};
  if(pick?.startsWith('e:')&&!view.ends.some(e=>'e:'+e.ref===pick))pick=null;
  if(pick?.startsWith('s:')&&!p.splices?.some(s=>'s:'+s.id===pick))pick=null;
- $('benchtitle').textContent=p.id+' · '+({jbox:'Box',switch:'Switch',light:'Light',socket:'Receptacle',panel:'Panel',splice:'Connector'})[p.type];$('benchlid').textContent=p.type==='jbox'?'Close lid':'Done';
+ $('benchtitle').textContent=p.id+' · '+({jbox:'Box',switch:'Switch',switch3:'3-way',switch4:'4-way',light:'Light',socket:'Receptacle',panel:'Panel',splice:'Connector'})[p.type];$('benchlid').textContent=p.type==='jbox'?'Close lid':'Done';
  $('benchundo').disabled=!past.length;$('benchredo').disabled=!future.length;
  stage.setAttribute('viewBox','0 0 '+W+' '+H);
  const cables=view.cables.map(c=>{const flat=c.side==='left'||c.side==='right',s=c.side==='left'||c.side==='top'?-1:1;
   const jacket=flat?`<rect x="${s<0?-4:W-T-12}" y="${c.y-12}" width="${T+16}" height="24" rx="4"/>`:`<rect x="${c.x-14}" y="${s<0?-4:H-T-12}" width="28" height="${T+16}" rx="4"/>`;
-  const label=c.label+' '+c.kind.split(' ').at(-1),half=label.length*3.4+7;
+  const label=c.label+' · '+cableKind(c.r),half=label.length*3.4+7;
   const tag=flat?tagText(s<0?half+2:W-half-2,c.y+(p.type==='jbox'||view.low?-1:1)*(Math.max(1,c.r.cores.length)*26+18),label,'cable'):tagText(Math.max(half,Math.min(W-half,c.x+half+20)),s<0?11:H-11,label,'cable');
   return `<g class="jacket">${jacket}</g>${tag}`}).join('');
  // Bare ends are drawn last so finished wiring never hides them or takes their taps.
@@ -125,7 +124,7 @@ function renderBench(){
 function renderStrip(){
  const strip=$('strip'),state=evaluate(b);strip.replaceChildren();
  btn(powerLabel(),()=>$('power').onclick(),strip,b.power&&!b.tripped?'live':'').id='benchpower';
- for(const s of b.parts.filter(p=>p.type==='switch').slice(0,3))btn(s.id+(s.on?' on':' off'),()=>operate(()=>{const q=partOf(b,s.id);q.on=!q.on}),strip,s.on?'on':'').dataset.switch=s.id;
+ for(const s of b.parts.filter(isSwitch).slice(0,3))btn(s.id+(s.type==='switch'?s.on?' on':' off':s.on?' ↓':' ↑'),()=>operate(()=>{const q=partOf(b,s.id);q.on=!q.on}),strip,s.on&&s.type==='switch'?'on':'').dataset.switch=s.id;
  for(const l of b.parts.filter(p=>['light','socket'].includes(p.type)).slice(0,4))el('span',(state.loads[l.id]?'☀ ':'○ ')+l.id+(state.loads[l.id]?' lit':' dark'),strip,'lamp'+(state.loads[l.id]?' lit':''))
 }
 function dialArt(s){return `<svg id="dial" viewBox="-60 -60 120 120" role="img" aria-label="Twist ${s.tight?'counter-clockwise to remove':'clockwise to tighten'}"><circle r="52" class="track"/><circle id="dialring" r="52" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90)${s.tight?' scale(1,-1)':''}"/><g id="dialcap"><path d="M-40 -8Q-30 -14 -24 -24A34 34 0 0 1 24 -24Q30 -14 40 -8V8Q30 14 24 24A34 34 0 0 1 -24 24Q-30 14 -40 8Z" fill="${capInk[s.cap]}" stroke="#1a1f20" stroke-width="2"/><circle r="19" fill="#0002"/>${[0,45,90,135,180,225,270,315].map(a=>`<path d="M0 -27V-21" transform="rotate(${a})" stroke="#0005" stroke-width="4"/>`).join('')}</g><g ${s.tight?'transform="scale(-1,1)"':''} fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"><path d="M-9 -9A13 13 0 1 1 0 13"/><path d="M6 7L-1 13L6 19"/></g></svg>`}
@@ -144,7 +143,7 @@ function renderTray(){
   for(const [cap,{max}] of Object.entries(CAPS)){const c=btn('',()=>{if(attempt(()=>chooseCap(b,benchId,s.id,cap)))say('Twist the cap clockwise until it seats.')},caps,'capbtn');c.dataset.capchoice=cap;c.disabled=mates.length>max;c.innerHTML='<svg viewBox="-22 -32 44 60" aria-hidden="true">'+capArt(cap,1,'')+'</svg><span>'+cap+'<small>'+(max===2?'2 wires':'2–'+max+' wires')+'</small></span>'}
  }else if(e){
   el('p',isBox()?'Now tap another bare end or an open group.':!canSplice()?'Now tap the terminal.':'Now tap a terminal, or another bare end to splice them.',tray);
-  const row=el('div','',tray,'row');btn('Cancel',()=>{pick=null;renderBench()},row);if(!isBox()&&e.c[e.k])btn('Disconnect',()=>attempt(()=>releaseEnd(b,benchId,e.ref),'Disconnected. The end is loose.'),row)
+  const row=el('div','',tray,'row');btn('Cancel',()=>{pick=null;renderBench()},row);if(canSplice())btn('Cap as spare',()=>{if(attempt(()=>capSpare(b,benchId,e.ref))){pick=null;buzz(15);renderBench();say(e.c.color+' from '+cableName(e)+' is capped off.')}},row);if(!isBox()&&e.c[e.k])btn('Disconnect',()=>attempt(()=>releaseEnd(b,benchId,e.ref),'Disconnected. The end is loose.'),row)
  }else{
   const row=el('div','',tray,'row'),c=coachStep();
   if(c&&c.go&&!(c.go==='open'&&c.part===benchId)&&!['place','route'].includes(c.go))btn(c.label,()=>coachGo(c),row,'gold');
@@ -157,7 +156,7 @@ function connect(ref,target){
  const e=getEnd(b,benchId,ref),what=e.c.color+' from '+cableName(e);
  let group;const ok=attempt(()=>{if(target.end)group=gatherEnds(b,benchId,ref,target.end).id;else if(target.splice)group=joinGroup(b,benchId,ref,target.splice).id;else attachEnd(b,benchId,ref,target.terminal)});
  if(!ok)return;
- buzz(12);pick=group?'s:'+group:null;renderBench();say(group?what+' is in '+group+'. '+(getSplice(b,benchId,group).cap?'Twist its cap to finish.':'Add more, or choose a cap.'):what+' is on '+target.terminal+'.')
+ buzz(12);pick=group?'s:'+group:null;renderBench();say(group?what+' is in '+group+'. '+(getSplice(b,benchId,group).cap?'Twist its cap to finish.':'Add more, or choose a cap.'):what+' is on '+terminalLabel(view.p.type,target.terminal)+'.')
 }
 function tapEnd(ref){
  const e=view.ends.find(e=>e.ref===ref),at=e.c[e.k],held=pick?.startsWith('e:')?pick.slice(2):'';
@@ -181,7 +180,7 @@ function turnCap(id){
 // --- Dragging
 const local=e=>{const p=stage.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(stage.getScreenCTM().inverse())};
 function targets(ref){
- const posts=TYPES[view.p.type].map(terminal=>({...view.spots[terminal],terminal,label:terminal+' · '+TERMINAL_HELP[terminal]}));
+ const posts=TYPES[view.p.type].map(terminal=>({...view.spots[terminal],terminal,label:terminalLabel(view.p.type,terminal)}));
  if(!canSplice())return posts;
  return [...posts,...splicesOf(view.p).map(s=>({...view.spots[s.id],splice:s.id,blocked:s.tight,label:s.tight?s.id+' is capped':s.id})),
   ...view.ends.filter(e=>!e.c[e.k]&&e.ref!==ref).map(e=>({...view.homes[e.ref],end:e.ref,label:e.c.color+' '+cableName(e)}))]

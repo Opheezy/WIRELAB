@@ -7,7 +7,7 @@ run(`
  const lit=(b,on=true)=>evaluate(b,{S1:on},true).loads.L1;
  function splice(b,ends,cap='red'){const s=gatherEnds(b,'JB1',...ends.slice(0,2));ends.slice(2).forEach(r=>joinGroup(b,'JB1',r,s.id));chooseCap(b,'JB1',s.id,cap);tightenCap(b,'JB1',s.id);return s.id}
  const start=()=>assignment('Guided practice','junction-box','splice');
- const GROUND=b=>[at(b,'P1','Green'),at(b,'S1','Green'),at(b,'L1','Green')],NEUTRAL=b=>[at(b,'P1','White'),at(b,'L1','White')],FEED=b=>[at(b,'P1','Black'),at(b,'S1','Black')],SWITCHED=b=>[at(b,'S1','Red'),at(b,'L1','Black')];
+ const GROUND=b=>[at(b,'P1','Green'),at(b,'S1','Green'),at(b,'L1','Green')],NEUTRAL=b=>[at(b,'P1','White'),at(b,'L1','White'),at(b,'S1','White')],FEED=b=>[at(b,'P1','Black'),at(b,'S1','Black')],SWITCHED=b=>[at(b,'S1','Red'),at(b,'L1','Black')];
  const wired=()=>{const b=start();for(const g of [GROUND,NEUTRAL,FEED,SWITCHED])splice(b,g(b));return b};
 `);
 const check=(name,body)=>test(name,()=>{const r=run('(()=>{'+body+'})()');assert.equal(r,true,JSON.stringify(r))});
@@ -26,10 +26,10 @@ check('Cables enter and leave on different sides','const b=wired();const side=id
 check('Deleting a cable removes only its own ends from the splices','const b=wired();b.routes=b.routes.filter(r=>r.a!=="L1");tidyBoxes(b);checkFile(b);return partOf(b,"JB1").splices.length===4&&evaluate(b,{S1:true},true).issues.some(m=>m.includes("holds only one conductor"))');
 check('Export and import keep which ends belong under each cap','const b=wired();loosenCap(b,"JB1","W4");const s=gatherEnds(b,"JB1",...SWITCHED(b));chooseCap(b,"JB1",s.id,"yellow");const copy=checkFile(JSON.parse(JSON.stringify(b)));return JSON.stringify(copy)===JSON.stringify(b)&&partOf(copy,"JB1").splices.find(x=>x.id===s.id).cap==="yellow"&&!lit(copy)');
 check('Corrupt splice data is rejected','const bad=[b=>partOf(b,"JB1").splices.pop(),b=>partOf(b,"JB1").splices[0].cap="huge",b=>partOf(b,"JB1").splices[0].cap=null,b=>partOf(b,"JB1").splices[0].id="<b>",b=>partOf(b,"JB1").open="yes",b=>b.version=3];return bad.every(f=>{const b=wired();f(b);try{checkFile(b);return false}catch{return true}})');
-check('The schematic draws only committed box connections','const b=wired(),lines=b=>(schematic(b).match(/data-route/g)||[]).length,all=lines(b);loosenCap(b,"JB1","W4");return all===9&&lines(b)===7');
+check('The schematic draws only committed box connections','const b=wired(),lines=b=>(schematic(b).match(/data-route/g)||[]).length,all=lines(b);loosenCap(b,"JB1","W4");return all===10&&lines(b)===8');
 check('The solver wires through one box and passes the same test','const b=assignment("Guided practice","junction-box","splice"),s=solve(b);return validate(s).pass&&partOf(s,"JB1").splices.length===4&&partOf(b,"JB1").splices.length===0');
 check('Troubleshooting has exactly one loose end and a dark lamp','const b=assignment("Troubleshooting","junction-box"),loose=partEnds(b,"JB1").filter(e=>!e.c[e.k]);checkFile(b);return loose.length===1&&b.power&&partOf(b,"S1").on&&!evaluate(b).loads.L1');
-check('Bypassing the box does not pass the exercise','const b=wired();b.exercise="";const direct=solve(Object.assign(clone(b),{parts:b.parts.filter(p=>p.type!=="jbox"),routes:[]}));direct.exercise="junction-box";const jb=add(direct,"jbox",300,200);return validate(direct).errors.includes("Feed L1 through the junction box")');
+check('Bypassing the box does not pass the exercise','const b=wired();b.exercise="";const direct=solve(Object.assign(clone(b),{parts:b.parts.filter(p=>p.type!=="jbox"),routes:[]}));direct.exercise="junction-box";const jb=add(direct,"jbox",230,300);return validate(direct).errors.includes("Feed L1 through the junction box")');
 
 // P1 feeds S1, and S1 feeds L1, so the neutral passes through the switch box.
 run(`const through=()=>{const b=board('Through',false);add(b,'panel',100,200);add(b,'switch',300,200);add(b,'light',500,200);b.requirements.L1='S1';
@@ -42,11 +42,28 @@ check('A wire capped in a device cannot also be moved to a terminal','const b=th
 check('Device splices survive export and appear in the schematic','const b=through(),n=b=>(schematic(b).match(/data-route/g)||[]).length,open=n(b);capWhites(b);const copy=checkFile(JSON.parse(JSON.stringify(b)));return lit(copy)&&open===4&&n(copy)===6');
 check('The solver starts clean on a wall with device splices','const b=through();capWhites(b);const s=solve(b);checkFile(s);return validate(s).pass&&splicesOf(partOf(s,"S1")).length===0');
 
+// Multi-location switching
+run(`const ways=n=>{const b=board('Ways',false);add(b,'panel',100,200);add(b,'light',500,200);add(b,'switch3',200,400);for(let i=2;i<n;i++)add(b,'switch4',200+i*50,400);add(b,'switch3',500,400);b.requirements.L1=b.parts.filter(isSwitch).map(s=>s.id).join('+');return b};
+ const states=n=>Array.from({length:2**n},(_,i)=>Object.fromEntries(Array.from({length:n},(_,j)=>['S'+(j+1),!!(i>>j&1)])))`);
+for(const n of [2,3,4])check('Every flip of any of '+n+' switches changes the light','const b=solve(ways('+n+'));return validate(b).pass&&states('+n+').every(s=>Object.keys(s).every(k=>evaluate(b,s,true).loads.L1!==evaluate(b,{...s,[k]:!s[k]},true).loads.L1))');
+check('A 4-way crosses its travelers','const p={type:"switch4"};return JSON.stringify([contacts(p,false),contacts(p,true)])===JSON.stringify([[["A1","B1"],["A2","B2"]],[["A1","B2"],["A2","B1"]]])');
+check('Swapping a common with a traveler fails the test','const b=solve(ways(2));for(const e of partEnds(b,"S2"))e.c[e.k]=({C:"T1",T1:"C"})[e.c[e.k]]||e.c[e.k];return !validate(b).pass');
+check('Swapping the two travelers still works','const b=solve(ways(2));for(const e of partEnds(b,"S2"))e.c[e.k]=({T1:"T2",T2:"T1"})[e.c[e.k]]||e.c[e.k];return validate(b).pass');
+check('Control from several places needs exactly two 3-way switches','const b=ways(3);return !!controlIds(b,"S1+S2+S3")&&!controlIds(b,"S1+S2")&&!controlIds(b,"S1+S1+S3")&&!controlIds(b,"S1+S9")');
+check('Removing a switch clears requirements that used it','const b=ways(2);removePart(b,"S2");return !("L1" in b.requirements)');
+check('Romex is named from its wires, including cables saved before the names','const b=ways(2);return cableKind(cable(b,"P1","S1"))==="14/2"&&cableKind(cable(b,"S1","S2",[],CABLES["14/3"]))==="14/3"&&cableKind(cable(b,"P1","S1",[],["Red"]))==="red"&&cableKind(cable(b,"P1","S1",[],["Black","Red","Green"]))==="3 wires"');
+check('A spare wire can be capped off, saved and uncapped','const b=through(),ref=whites(b)[0],id=capSpare(b,"S1",ref);checkFile(JSON.parse(JSON.stringify(b)));const quiet=!evaluate(b).issues.some(m=>m.includes("only one"));loosenCap(b,"S1",id);const e=getEnd(b,"S1",ref);return quiet&&e.c[e.k]===""&&splicesOf(partOf(b,"S1")).length===0');
+
 // Plays the exercise by doing only what each hint asks.
 function follow(setup,limit){return run(`(()=>{let b=${setup};const seen=[];
  for(let n=0;n<${limit};n++){const s=nextStep(b);seen.push(s.text);if(s.done)return {done:true,seen,pass:validate(b).pass};let m;
   if(s.go==='place')add(b,'jbox',310,220);
-  else if(s.go==='route')cable(b,s.part,'JB1',[],CABLES[s.kind]);
+  else if(s.go==='route')cable(b,s.part,s.to,[],CABLES[s.kind]);
+  else if(m=s.text.match(/^At (\\w+), tap the white wire/)){const e=partEnds(b,m[1]).find(e=>e.c.color==='White');capSpare(b,m[1],e.ref)}
+  else if(m=s.text.match(/^At (\\w+), drag the white wire from (\\w+) onto the white wire from (\\w+)/)){const f=id=>partEnds(b,m[1]).find(e=>e.other===id&&e.c.color==='White').ref;gatherEnds(b,m[1],f(m[2]),f(m[3]))}
+  else if(m=s.text.match(/^At (\\w+), drag the (\\w+) wire from (\\w+) onto (.+)\\.$/)){const e=partEnds(b,m[1]).find(e=>e.other===m[3]&&e.c.color.toLowerCase()===m[2]);attachEnd(b,m[1],e.ref,TYPES[partOf(b,m[1]).type].find(t=>terminalLabel(partOf(b,m[1]).type,t)===m[4]))}
+  else if(m=s.text.match(/^At (\\w+), choose a cap for (W\\d+)/))chooseCap(b,m[1],m[2],'orange');
+  else if(m=s.text.match(/^At (\\w+), twist the cap on (W\\d+)/))tightenCap(b,m[1],m[2]);
   else if(m=s.text.match(/^At (\\w+), drag the (\\w+) wire onto (\\w+)/)){const e=partEnds(b,m[1]).find(e=>e.c.color.toLowerCase()===m[2]&&!e.c[e.k]);attachEnd(b,m[1],e.ref,m[3])}
   else if(m=s.text.match(/drag the (\\w+) wire from (\\w+) onto the (\\w+) wire from (\\w+)/)){const f=(c,id)=>partEnds(b,'JB1').find(e=>e.other===id&&e.c.color.toLowerCase()===c).ref;gatherEnds(b,'JB1',f(m[1],m[2]),f(m[3],m[4]))}
   else if(m=s.text.match(/^Drag the (\\w+) wire from (\\w+) onto (W\\d+)/))joinGroup(b,'JB1',partEnds(b,'JB1').find(e=>e.other===m[2]&&e.c.color.toLowerCase()===m[1]).ref,m[3]);
@@ -56,7 +73,7 @@ function follow(setup,limit){return run(`(()=>{let b=${setup};const seen=[];
   else if(s.go==='power')b.power=true;else if(s.go==='switch')partOf(b,'S1').on=true;else if(s.go==='lid')partOf(b,'JB1').open=false;
   else return {stuck:s.text,seen}}
  return {stuck:'limit',seen}})()`)}
-for(const [name,setup] of [['from an empty wall','assignment("Guided practice","junction-box")'],['from pre-run cables','start()'],['through the loose-end repair','assignment("Troubleshooting","junction-box")']])
+for(const [name,setup] of [['from an empty wall','assignment("Guided practice","junction-box")'],['from pre-run cables','start()'],['through the loose-end repair','assignment("Troubleshooting","junction-box")'],['through the 3-way lesson','assignment("Guided practice","three-way")'],['through the 4-way lesson','assignment("Guided practice","four-way")']])
  test('Hints alone lead '+name+' to a passing circuit',()=>{const r=follow(setup,60);assert.ok(r.done&&r.pass,JSON.stringify(r))});
 test('Hints catch a splice that mixes jobs, and accept either switch contact',()=>{
  assert.match(run('(()=>{const b=start();gatherEnds(b,"JB1",at(b,"P1","Black"),at(b,"L1","White"));return nextStep(b).text})()'),/different job/);

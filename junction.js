@@ -29,6 +29,12 @@ function chooseCap(b,boxId,id,cap){
  if(n>CAPS[cap].max)throw Error('The '+cap+' cap holds '+CAPS[cap].max+' wires here. Pick a larger cap.');
  s.cap=cap
 }
+// A single unused wire can be capped off safely, such as the neutral at a plain switch.
+function capSpare(b,partId,ref){
+ const p=partOf(b,partId),e=unlocked(b,partId,getEnd(b,partId,ref));if(p.type==='splice')throw Error('Use the J terminal on this connector.');
+ p.splices??=[];let n=1,slot=0;while(p.splices.some(s=>s.id==='W'+n))n++;while(p.splices.some(s=>s.slot===slot))slot++;
+ p.splices.push({id:'W'+n,slot,cap:'orange',tight:true,spare:true});e.c[e.k]='W'+n;tidyBoxes(b);return 'W'+n
+}
 function tightenCap(b,boxId,id){const s=getSplice(b,boxId,id);if(!s?.cap)throw Error('Choose a cap first.');if(spliceEnds(b,boxId,id).length<2)throw Error('Gather at least two conductors.');s.tight=true}
 function loosenCap(b,boxId,id){const s=getSplice(b,boxId,id);if(!s?.tight)throw Error('This cap is not seated.');s.tight=false;s.cap=null;tidyBoxes(b)}
 
