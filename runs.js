@@ -7,7 +7,7 @@ const ENCLOSURES={
  panel:{w:46,h:72,tb:[-30,-10,10,30],lr:[-50,-30,-10,10,30,50]},
  disconnect:{w:38,h:54,tb:[-10,10],lr:[-10,10]},
  connector:{w:22,h:14,tb:[0],lr:[0]}};
-const enclosureOf=t=>['light','jbox'].includes(t)?'octagon':t==='panel'?'panel':t==='disconnect'?t:t==='splice'?'connector':'gang';
+const enclosureOf=t=>['light','jbox','smoke'].includes(t)?'octagon':t==='panel'?'panel':t==='disconnect'?t:t==='splice'?'connector':'gang';
 // Outline of a part's box on the wall, allowing for rotation.
 function outline(p){const e=ENCLOSURES[enclosureOf(p.type)];return Math.abs(p.angle%180)===90?{w:e.h,h:e.w,tb:e.lr,lr:e.tb}:e}
 // The name tag sits off a top corner, clear of the knockouts.

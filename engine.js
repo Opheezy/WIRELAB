@@ -1,5 +1,5 @@
 function evaluate(b,states={},energized=b.power&&!b.tripped&&!b.breakerOpen){
- const issues=[],faults=[],unsupported=[],loads={},circuits={},links=[],sources=b.parts.filter(p=>p.type==='panel');
+ const issues=[],faults=[],unsupported=[],loads={},circuits={},sounding={},links=[],sources=b.parts.filter(p=>p.type==='panel');
  for(const r of b.routes)for(const c of r.cores){let open=false;
  for(const k of ['a','z']){const p=partOf(b,r[k]);if(!p||committed(b,r,c,k)||(!c[k]&&p.type!=='jbox'))continue;open=true;issues.push(p.id+' · '+c.color.toLowerCase()+' conductor from '+r[k==='a'?'z':'a']+(c[k]?' is in '+c[k]+', which has no seated cap':' is loose'))}
  if(['a','z'].some(k=>!c[k]&&partOf(b,r[k])?.type!=='jbox')){issues.push(r.a+' → '+r.z+' · loose '+c.color.toLowerCase()+' conductor');open=true}
@@ -10,7 +10,7 @@ function evaluate(b,states={},energized=b.power&&!b.tripped&&!b.breakerOpen){
  const isOn=p=>states[p.id]??p.on,locked=new Set(),pairs=off=>b.parts.filter(p=>!off.has(p.id)).flatMap(p=>contacts(p,isOn(p)).map(c=>c.map(t=>key(p.id,t))));
  const nets=off=>{const parent=new Map(),find=k=>{while(parent.has(k))k=parent.get(k);return k};for(let [a,z] of [...links,...pairs(off)]){a=find(a);z=find(z);if(a!==z)parent.set(z,a)}return find};
  let find=nets(locked);
- if(sources.length!==1){unsupported.push('Exactly one breaker panel is required');return {issues,unsupported,loads,circuits,faults,short:false}}
+ if(sources.length!==1){unsupported.push('Exactly one breaker panel is required');return {issues,unsupported,loads,circuits,faults,sounding,groups:[],short:false}}
  const net=(p,t)=>find(key(p.id,t)),src=sources[0],hots=hotsOf(src),gfcis=b.parts.filter(p=>p.type==='gfci'&&isOn(p));
  // A GFCI fed on its LOAD terminals will not set, so nothing passes through it.
  for(const g of gfcis){const f=nets(new Set([...locked,g.id])),hot=t=>hots.some(h=>f(key(src.id,h))===f(key(g.id,t)));if(hot('LH')&&!hot('L'))locked.add(g.id)}
@@ -31,6 +31,7 @@ function evaluate(b,states={},energized=b.power&&!b.tripped&&!b.breakerOpen){
  if(z!==n&&!reverse)issues.push(p.id+' · missing neutral return');
  if(!known.includes(a)&&!known.includes(z)&&a!==z)unsupported.push(p.id+' · floating load network');
  loads[p.id]=!!(energized&&!short&&(p.type!=='gfci'||isOn(p))&&((live.includes(a)&&z===n)||reverse))}
+ const groups=alarmGroups();
  // A GFCI trips when the current going out on its hot does not all come back on its neutral.
  if(!short)for(const g of gfcis){if(locked.has(g.id)||!live.includes(net(g,'L')))continue;
   const f=nets(new Set([...locked,g.id])),ahead=[...hots,'N'].map(t=>f(key(src.id,t))),fed=(p,t)=>[...live,n].includes(net(p,t)),past=(p,t)=>!ahead.includes(f(key(p.id,t)));
@@ -38,7 +39,19 @@ function evaluate(b,states={},energized=b.power&&!b.tripped&&!b.breakerOpen){
   const why=f(key(g.id,'LN'))===f(key(src.id,'G'))?'a neutral touches ground after it':!past(g,'LH')||!past(g,'LN')?'a LOAD wire is also tied to the wiring ahead of it':split?split.id+' needs both its hot and its neutral from the LOAD side':'';
   if(why){faults.push({id:g.id,why});issues.push(g.id+' · will trip because '+why)}}
  if(hots.length>1&&!short)neutralIssues(b,src,pairs(locked),links,circuits).forEach(m=>issues.push(m));
- return {issues,unsupported,loads,circuits,faults,short}
+ return {issues,unsupported,loads,circuits,faults,sounding,groups,short}
+ // Alarms whose signal wires meet. Smoke at one (its `on`) sounds every powered alarm in its group.
+ function alarmGroups(){
+  const found=new Map();
+  for(const p of b.parts.filter(isAlarm)){
+   const s=net(p,'I'),bad=live.includes(s)?'the hot':s===n?'a neutral':s===g?'a ground':'';
+   if(bad)issues.push(p.id+' · signal wire is tied to '+bad+'. Join it only to the other alarms');
+   const k=bad?p.id:s;found.set(k,[...(found.get(k)||[]),p])}
+  for(const list of found.values()){
+   const on=[...new Set(list.map(p=>circuits[p.id]).filter(Boolean))].sort();if(on.length>1)issues.push(list.map(p=>p.id).join(', ')+' · interconnected alarms are on '+on.join(' and ')+'. Keep them on one circuit');
+   for(const p of list)sounding[p.id]=!!loads[p.id]&&list.some(q=>loads[q.id]&&isOn(q)&&circuits[q.id]===circuits[p.id])}
+  return [...found.values()].map(list=>list.map(p=>p.id))
+ }
 }
 // Every neutral meets at the panel bar, so that bar is taken apart here. Away from the panel, each circuit's
 // neutral must stay separate and return beside its own hot.
@@ -64,7 +77,7 @@ const chainType=(ids,i)=>ids.length===1?'switch':i&&i<ids.length-1?'switch4':'sw
 function validate(b){
  let errors=new Set(),limits=new Set(),sw=b.parts.filter(isSwitch),loads=b.parts.filter(isLoad),gfcis=b.parts.filter(p=>p.type==='gfci'),cuts=b.parts.filter(p=>p.type==='disconnect');
  // Graded with every GFCI set and every disconnect closed, then with each one opened in turn.
- const ready=Object.fromEntries([...gfcis,...cuts].map(p=>[p.id,true])),lost={},kept={};
+ const ready=Object.fromEntries([...gfcis,...cuts].map(p=>[p.id,true])),lost={},kept={},cutBy={};
  if(['Practical exam','Guided practice','Troubleshooting'].includes(b.mode)){
    const chain=CHAINS[b.exercise],need=chain||['S1'];
    for(const [id,type] of [['P1','panel'],...need.map((id,i)=>[id,chainType(need,i)]),['L1','light']])if(!b.parts.some(p=>p.id===id&&p.type===type))errors.add('Assignment requires '+id+' · '+type);
@@ -82,31 +95,35 @@ function validate(b){
  // Multi-location control has no fixed "on" position: every flip of any switch must change the light.
  const rest={},circuits={};
  for(let i=0;i<(sw.length>8?1:2**sw.length);i++){const states={...ready,...Object.fromEntries(sw.map((s,j)=>[s.id,!!(i&(1<<j))]))},r=evaluate(b,states,true);
- r.issues.forEach(x=>errors.add(x));Object.assign(circuits,r.circuits);r.unsupported.forEach(x=>limits.add(x));
- for(const d of cuts){const off=evaluate(b,{...states,[d.id]:false},true);off.issues.forEach(x=>errors.add(x));for(const p of loads)if(b.cutoffs?.[p.id]===d.id&&off.loads[p.id])errors.add(p.id+' · stays on when '+d.id+' is off')}
+ r.issues.forEach(x=>errors.add(x));Object.assign(circuits,r.circuits);
+  if(r.groups.length>1){const main=[...r.groups].sort((m,n)=>n.length-m.length)[0];for(const id of r.groups.filter(x=>x!==main).flat())errors.add(id+' · is not interconnected with '+main[0]+'. Join the red signal wires with 14/3')}r.unsupported.forEach(x=>limits.add(x));
+ for(const d of cuts){const off=evaluate(b,{...states,[d.id]:false},true);off.issues.forEach(x=>errors.add(x));for(const p of loads)if(b.cutoffs?.[p.id]===d.id&&off.loads[p.id])errors.add(p.id+' · stays on when '+d.id+' is off');for(const p of loads)if(isAlarm(p)&&r.loads[p.id]&&!off.loads[p.id])(cutBy[p.id]??=new Set()).add(d.id)}
  for(const g of gfcis){const off=evaluate(b,{...states,[g.id]:false},true).loads;for(const p of loads)if(p!==g&&r.loads[p.id])((off[p.id]?kept:lost)[p.id]??=new Set()).add(g.id)}
  for(const p of loads){let req=b.requirements[p.id],ids=controlIds(b,req);if(!ids)continue;if(i===0)rest[p.id]=r.loads[p.id];
   const want=!ids.length||(ids.length===1&&partOf(b,ids[0]).type==='switch'?states[ids[0]]:ids.reduce((v,id)=>v!==states[id],rest[p.id]));if(r.loads[p.id]!==want)errors.add(p.id+' · fails required control ('+req+')')}}
  const guards={};for(const p of loads){const by=[...(lost[p.id]||[])].filter(g=>!kept[p.id]?.has(g));if(by.length)guards[p.id]=by;if(b.gfci?.[p.id]&&p.type!=='gfci'&&!by.length)errors.add(p.id+' · needs GFCI protection. Feed it from the LOAD side of a GFCI receptacle')}
  for(const p of loads){const want=b.circuits?.[p.id],have=circuits[p.id];if(!want||!have)continue;
-  if(want==='own'){if(loads.some(q=>q!==p&&circuits[q.id]===have))errors.add(p.id+' · needs a circuit of its own')}
+  if(want==='own'){if(loads.some(q=>q!==p&&circuits[q.id]===have&&!(isAlarm(p)&&isAlarm(q))))errors.add(p.id+' · needs a circuit of its own')}
   else if(have!==want)errors.add(p.id+' · wire it to circuit '+want+', not '+have)}
- return {errors:[...errors],limits:[...limits],circuits,guards,pass:!errors.size&&!limits.size}
+ for(const p of loads)if(isAlarm(p)&&guards[p.id])guards[p.id].forEach(g=>(cutBy[p.id]??=new Set()).add(g));
+ return {errors:[...errors],limits:[...limits],circuits,guards,cutBy:Object.fromEntries(Object.entries(cutBy).map(([k,v])=>[k,[...v]])),pass:!errors.size&&!limits.size}
 }
 // --- Board rules. These are planning assumptions, not a code check.
-const loadVA=(b,p)=>rulesOf(b)[p.type==='light'?'lightVA':'socketVA'];
+const loadVA=(b,p)=>rulesOf(b)[{light:'lightVA',smoke:'smokeVA'}[p.type]||'socketVA'];
+// Smoke alarms may share either kind of circuit.
+const mixedKinds=list=>new Set(list.filter(p=>!isAlarm(p)).map(p=>p.type==='light')).size>1;
 const circuitVA=b=>{const r=rulesOf(b);return r.amps*r.volts*r.percent/100};
 // Space used in a box, in cubic inches: 2 for each insulated 14 AWG wire, for up to four grounds together
 // (and a quarter of that for each extra one), and twice for a switch or receptacle.
 const boxSpace=(p,wires,grounds)=>2*(wires+(grounds?1+Math.max(0,grounds-4)/4:0)+(isSwitch(p)||['socket','gfci'].includes(p.type)?2:0));
-const boxLimit=(b,p)=>['panel','splice','disconnect'].includes(p.type)?Infinity:rulesOf(b)[['light','jbox'].includes(p.type)?'octagonBox':'gangBox'];
+const boxLimit=(b,p)=>['panel','splice','disconnect'].includes(p.type)?Infinity:rulesOf(b)[['light','jbox','smoke'].includes(p.type)?'octagonBox':'gangBox'];
 function checkRules(b,circuits=validate(b).circuits){
  const r=rulesOf(b),out=[],most=circuitVA(b);
  if(r.amps>15)out.push('14/2 and 14/3 Romex need a breaker of 15 A or less');
  for(const c of CIRCUITS){const on=b.parts.filter(p=>circuits[p.id]===c),va=on.reduce((n,p)=>n+loadVA(b,p),0);
   if(va>most)out.push(c+' · '+va+' VA is over the '+most+' VA limit');
-  if(r.outlets&&on.length>r.outlets)out.push(c+' · '+on.length+' lights and receptacles, limit '+r.outlets);
-  if(r.separate&&new Set(on.map(p=>p.type==='light')).size>1)out.push(c+' · lights and receptacles must be on separate circuits')}
+  if(r.outlets&&on.length>r.outlets)out.push(c+' · '+on.length+' loads, limit '+r.outlets);
+  if(r.separate&&mixedKinds(on))out.push(c+' · lights and receptacles must be on separate circuits')}
  for(const p of b.parts){const ends=partEnds(b,p.id),green=ends.filter(e=>e.c.color==='Green').length,use=boxSpace(p,ends.length-green,green),max=boxLimit(b,p);if(ends.length&&use>max+1e-9)out.push(p.id+' · box is over full, '+use+' of '+max+' cubic inches')}
  return out
 }

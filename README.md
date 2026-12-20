@@ -48,9 +48,17 @@ A **disconnect switch** opens the hot to whatever is wired after it. White wires
 
 In **Circuit solver**, mark the loads that need GFCI protection and the loads each disconnect shuts off. The solver feeds them from the LOAD side of the nearest suitable GFCI or from the disconnect, and leaves everything else ahead of it. Test checks both.
 
+## Smoke alarms
+
+A **smoke alarm** is a 120 V hardwired type with Hot, Neutral and Signal connections. Run 14/2 to the first alarm, then 14/3 from alarm to alarm, with the red wires on Signal. With power on, open any alarm and press **TEST**. Every powered alarm joined to it sounds. One that is not linked stays quiet.
+
+Test fails alarms that are not all interconnected, a signal wire tied to hot, neutral or ground, linked alarms on different circuits, and an alarm that a switch can turn off. It notes, without grading, an alarm that a GFCI or disconnect would cut off. The solver keeps all alarms on one circuit and links them in one unbroken 14/3 run. Other boxes on that circuit can still share power with them.
+
+The ground lands on the box. Battery backup and where alarms are required are not modeled.
+
 ## Boxes and cable runs
 
-Every device is mounted in its box. Lights and pass-throughs use a steel octagon box. Each switch and receptacle uses a single-gang box. Knockouts line the rim of each box, and a cable enters through a free one with a clamp. Runs keep to their own lanes, go around other boxes and follow any bends you tap. Where two must cross, one is drawn clearly over the other. **Cables** view shows the empty boxes for planning a rough-in. Sharing one 2-, 3- or 4-gang box between devices is not modeled yet.
+Every device is mounted in its box. Lights, smoke alarms and pass-throughs use a steel octagon box. Each switch and receptacle uses a single-gang box. Knockouts line the rim of each box, and a cable enters through a free one with a clamp. Runs keep to their own lanes, go around other boxes and follow any bends you tap. Where two must cross, one is drawn clearly over the other. **Cables** view shows the empty boxes for planning a rough-in. Sharing one 2-, 3- or 4-gang box between devices is not modeled yet.
 
 ## How the solver plans power
 
@@ -58,7 +66,7 @@ The solver plans a board the way an electrician would. It brings power from the 
 
 It decides in this order: electrical correctness, switch behavior, fewest home runs, shortest cable, then fewest bends and crossings. Box space is respected throughout. The best few plans are laid on the wall and compared, and the winner is tested in every switch position. A plan that fails is rejected.
 
-**Circuits and rules**, inside Circuit solver, holds every assumption: breaker size, voltage, loading, VA per light and receptacle, loads per circuit, box sizes, and whether lights and receptacles may share a circuit. Each load can be given a circuit or a dedicated one. The defaults are practice values. A solution lists the assumptions it used.
+**Circuits and rules**, inside Circuit solver, holds every assumption: breaker size, voltage, loading, VA per light, receptacle and smoke alarm, loads per circuit, box sizes, and whether lights and receptacles may share a circuit. Each load can be given a circuit or a dedicated one. The defaults are practice values. A solution lists the assumptions it used.
 
 A panel can have up to three branch circuits. Open the panel to change the number by hand. Test fails a board that joins two circuits, borrows a neutral from another circuit, or puts a load on the wrong one. All circuits share one main control and trip together.
 
