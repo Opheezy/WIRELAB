@@ -24,12 +24,13 @@ function evaluate(b,states={},energized=b.power&&!b.tripped&&!b.breakerOpen){
  loads[p.id]=!!(energized&&!short&&((a===l&&z===n)||reverse))}
  return {issues,unsupported,loads,short}
 }
-const CHAINS={'three-way':['S1','S2'],'four-way':['S1','S2','S3']};
+const CHAINS={'single-pole':['S1'],'three-way':['S1','S2'],'four-way':['S1','S2','S3']};
+const chainType=(ids,i)=>ids.length===1?'switch':i&&i<ids.length-1?'switch4':'switch3';
 function validate(b){
  let errors=new Set(),limits=new Set(),sw=b.parts.filter(isSwitch),loads=b.parts.filter(p=>['light','socket'].includes(p.type));
  if(['Practical exam','Guided practice','Troubleshooting'].includes(b.mode)){
    const chain=CHAINS[b.exercise],need=chain||['S1'];
-   for(const [id,type] of [['P1','panel'],...need.map((id,i)=>[id,!chain?'switch':i&&i<need.length-1?'switch4':'switch3']),['L1','light']])if(!b.parts.some(p=>p.id===id&&p.type===type))errors.add('Assignment requires '+id+' · '+type);
+   for(const [id,type] of [['P1','panel'],...need.map((id,i)=>[id,chainType(need,i)]),['L1','light']])if(!b.parts.some(p=>p.id===id&&p.type===type))errors.add('Assignment requires '+id+' · '+type);
    if(b.requirements.L1!==need.join('+'))errors.add('Assignment requires '+need.join(' and ')+' to control L1');
  }
  if(b.exercise==='junction-box'){

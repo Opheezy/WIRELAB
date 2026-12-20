@@ -1,13 +1,14 @@
 const pointers=new Map();let gesture=null;
 function point(x,y){let p=wall.createSVGPoint();p.x=x;p.y=y;return p.matrixTransform(wall.getScreenCTM().inverse())}
-function position(x,y){let snap=n=>b.grid?Math.round(n/b.grid)*b.grid:n;return [Math.max(42,Math.min(b.width-42,snap(x))),Math.max(48,Math.min(b.height-52,snap(y)))]}
+// Parts stay far enough in for their box to fit on the wall. Cable bends may go closer to the edge.
+function position(x,y,edge=60){let snap=n=>b.grid?Math.round(n/b.grid)*b.grid:n;return [Math.max(edge,Math.min(b.width-edge,snap(x))),Math.max(edge,Math.min(b.height-edge,snap(y)))]}
 function zoom(f,x,y){let c=camera||[0,0,b.width,b.height];if(c[2]*f<b.width*.18||c[2]*f>b.width*4)return;camera=[x-(x-c[0])*f,y-(y-c[1])*f,c[2]*f,c[3]*f];draw()}
 $('plus').onclick=() =>centerZoom(.8);$('minus').onclick=()=>centerZoom(1.25);function centerZoom(f){let c=camera||[0,0,b.width,b.height];zoom(f,c[0]+c[2]/2,c[1]+c[3]/2)}$('fit').onclick=()=>{camera=null;draw()};
 wall.onwheel=e=>{e.preventDefault();let p=point(e.clientX,e.clientY);zoom(e.deltaY>0?1.12:.89,p.x,p.y)};
 wall.ondragover=e=>e.preventDefault();wall.ondrop=e=>{e.preventDefault();let t=e.dataTransfer.getData('text/plain'),p=point(e.clientX,e.clientY);if(TYPES[t]&&$('view').value!=='Schematic')edit(()=>add(b,t,...position(p.x,p.y)))};
 function tap(id,rid,p){let xy=position(p.x,p.y);
  if(['Route','Redraw'].includes(tool)){if(!start){if(id){start=id;msg('Tap bends or a destination component.')}return}
- if(!id){bends.push(xy);msg(bends.length+' bend points. Tap destination to finish.');return}
+ if(!id){bends.push(position(p.x,p.y,10));msg(bends.length+' bend points. Tap destination to finish.');return}
  if(tool==='Redraw'){let r=b.routes.find(r=>r.id===start);if(id!==r?.z)return;edit(()=>r.bends=bends);setTool('Select');inspectRoute(r);return}
  if(id===start)return;let r;edit(()=>r=cable(b,start,id,bends,CABLES[wireKind]||[wireKind]));setTool('Select');if(b.exercise||[r.a,r.z].some(id=>partOf(b,id).type==='jbox'))msg('Cable run from '+r.a+' to '+r.z+'. Tap either end to wire it.');else inspectRoute(r);return}
  if(TYPES[tool]){if($('view').value==='Schematic')return msg('Choose Physical wall to place parts.');let placed;edit(()=>placed=add(b,tool,...xy));if(tool==='jbox'){setTool('Select');msg(placed.id+' placed. Route cables to it, then tap its lid to open it.')}return}

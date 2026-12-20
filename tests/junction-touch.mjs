@@ -184,6 +184,14 @@ try{
  await size(390,844);await tap(await spot('$("menu")'));await shot('app-menu');await js('sheet.close()');await button('Cable');await shot('app-cable');
  await tap([195,120]);assert.equal(await js('sheet.open'),false,'a tap outside closes the sheet');
 
+ // The sample wall, solved: every cable in view, Romex only, nothing overlapping.
+ await js(`(()=>{setTool('Select');const n=board();for(const p of n.parts)if(p.type==='socket')n.requirements[p.id]='always';else if(p.type==='light')n.requirements[p.id]='S'+(1+n.parts.indexOf(p)%3);activate(n)})()`);await shot('box-sample-empty');
+ await js('preview=solve(b);showPreview(3)');await shot('box-preview');await button('Show entire');await button('Open powered');
+ assert.equal(await js('b.routes.every(r=>cableKind(r) in CABLES)&&validate(b).pass'),true);
+ for(const v of ['Physical wall','Cable routing','Connections'])  {await js('$("view").value="'+v+'";draw()');await shot('box-phone-'+v.split(' ')[0])}
+ await size(1280,800);for(const v of ['Connections','Cable routing','Physical wall']){await js('$("view").value="'+v+'";draw()');await shot('box-wide-'+v.split(' ')[0])}
+ await size(390,844);await js('activate(assignment("Guided practice","single-pole"))');assert.match(await js('$("coach").textContent'),/14\/2 Romex from P1 to S1/);await js('activate(Object.assign(solve(b),{exercise:"single-pole"}))');await shot('box-first');await js('openBench("L1")');await shot('box-bench-light');await js('closeBench()');
+
  // 12. A v1 project left in storage by the prototype opens and upgrades.
  await js(`(()=>{closeBench();const o=assignment('Practical exam');const s=solve(o);s.version=1;s.id='legacy';s.name='Old wall';s.routes.forEach(r=>r.cores.forEach(c=>delete c.id));localStorage.setItem('wirelab.projects.v1',JSON.stringify([s]));localStorage.setItem('wirelab.active','legacy');})()`);
  await call('Page.reload');await wait(400);await ready();assert.equal(await js('b.name+b.version+validate(b).pass'),'Old wall2true');

@@ -35,8 +35,8 @@ function layout(){
  const tall=p.type!=='jbox'&&sides.top.length&&sides.bottom.length?540:MIN_STAGE,k=Math.max(1,tall/ch),W=cw*k,H=ch*k;
  for(const [side,list] of Object.entries(sides)){
   const flat=side==='left'||side==='right',span=(flat?H:W)-2*T-50;
-  const far=c=>partOf(b,c.k==='a'?c.r.z:c.r.a)[flat?'y':'x'];
-  list.sort((m,n)=>far(m)-far(n)||(m.r.id<n.r.id?-1:1));
+  const along=c=>c.entry[flat?'y':'x'];
+  list.sort((m,n)=>along(m)-along(n)||(m.r.id<n.r.id?-1:1));
   const count=list.reduce((n,c)=>n+Math.max(1,c.r.cores.length),0)+(list.length-1)*.35,gap=Math.min(52,span/Math.max(1,count));
   let at=(flat?H:W)/2-gap*(count-1)/2;
   for(const c of list){
@@ -115,8 +115,12 @@ function renderBench(){
  const tags=view.ends.filter(e=>!e.c[e.k]).map(e=>'<g data-tag="'+esc(e.ref)+'">'+tagText(view.homes[e.ref].x,view.homes[e.ref].y+25,cableName(e)+' '+({Black:'Blk',White:'Wht',Green:'Grn',Red:'Red'})[e.c.color])+'</g>').join('');
  const face=splicesOf(p).map(spliceArt).join('');
  const back=p.type==='jbox'?'':TYPES[p.type].map(terminalArt).join('');
+ // The same box as on the wall: clipped corners for an octagon, and a ring for each unused knockout.
+ const cut=enclosureOf(p.type)==='octagon'?38:6,shell='M'+(T+cut)+' '+T+'H'+(W-T-cut)+'L'+(W-T)+' '+(T+cut)+'V'+(H-T-cut)+'L'+(W-T-cut)+' '+(H-T)+'H'+(T+cut)+'L'+T+' '+(H-T-cut)+'V'+(T+cut)+'Z';
+ const spare=p.type==='splice'?[]:[-30,30].flatMap(n=>[['top',W/2+n,T+13],['bottom',W/2+n,H-T-13],['left',T+13,H/2+n],['right',W-T-13,H/2+n]]).filter(([s])=>!view.cables.some(c=>c.side===s)&&!(s==='bottom'&&view.low));
+ const holes=spare.map(([,x,y])=>'<circle class="knockout" cx="'+x+'" cy="'+y+'" r="9"/>').join('');
  const empty=view.cables.length?'':`<text class="empty" x="${W/2}" y="${H/2}" text-anchor="middle">No cables yet. Route one to ${p.id} on the wall.</text>`;
- stage.innerHTML=`<rect width="${W}" height="${H}" class="stud"/><rect x="${T}" y="${T}" width="${W-2*T}" height="${H-2*T}" rx="12" class="shell ${p.type==='jbox'?'box':'device'}"/>${cables}${back}${wires}${tags}${face}<g id="aim"></g>${empty}`;
+ stage.innerHTML=`<rect width="${W}" height="${H}" class="stud"/><path d="${shell}" stroke-linejoin="round" class="shell ${p.type==='jbox'?'box':'device'}"/>${holes}${cables}${back}${wires}${tags}${face}<g id="aim"></g>${empty}`;
  stage.classList.toggle('choosing',!!pick?.startsWith('e:'));
  if(at){const same=[...stage.querySelectorAll('[tabindex]')].find(n=>Object.entries(at).every(([k,v])=>n.dataset[k]===v));same?.focus({preventScroll:true})}
  renderTray();renderNote()

@@ -9,7 +9,7 @@ Open `index.html` in a modern desktop browser, or run `node serve.mjs` in this f
 ## First exercise
 
 1. Open the upper-left workshop menu and choose **Guided practice**, then **First circuit**. The assignment is to control L1 with S1.
-2. Select **Route**, choose cable or an individual conductor, tap a source component, tap optional bends, then tap the destination. A newly routed cable has open ends.
+2. Select **Cable**, choose 14/2 or 14/3 Romex, tap a source component, tap optional bends, then tap the destination. A newly routed cable has open ends. Single conductors are there for sandbox experiments.
 3. Open the cable and select terminals for its two ends. You can also tap a component, tap a terminal, then attach an available conductor. Multiple ends on a splice terminal share one net.
 4. Tap **Guide** for the next suggested connection. Use **Test** to grade the current board. Turn on simulated power, then tap S1 on the wall to operate it. With power off, tapping S1 opens its inspector.
 5. For a worked example, use **Solver**. Specify a controller for each load, generate the proposal, reveal its routes and terminal assignments, and open a powered copy. Switch the copy between Physical wall, Cable routing, Connections and Schematic. Undo on the copy restores the previous wiring. The original remains in Saved projects.
@@ -38,6 +38,12 @@ On your own wall, set a load's control to **From several places** in Solver and 
 
 Cables are named as on the jacket: 14/2 Romex has black and white, 14/3 adds red, and both include a ground, drawn green.
 
+## Boxes and cable runs
+
+Every device is mounted in its box. Lights and pass-throughs use a steel octagon box. Each switch and receptacle uses a single-gang box. Knockouts line the rim of each box, and a cable enters through a free one with a clamp. Runs keep to their own lanes, go around other boxes and follow any bends you tap. Where two must cross, one is drawn clearly over the other. **Cables** view shows the empty boxes for planning a rough-in. Sharing one 2-, 3- or 4-gang box between devices is not modeled yet.
+
+Solver solutions use only 14/2 and 14/3 Romex. Test lists any other wiring as a note that does not affect the grade.
+
 ## Editing and saving
 
 Tap a library part and then a board location, or drag from the library on desktop. Drag a placed part, or choose Move, tap a component and tap its destination. The inspector supports rotation, duplication and removal. Use Settings to rename a project, resize the board or set the grid spacing. Drag empty wall to pan, pinch or scroll to zoom and tap Fit to recenter. Inspect a route to change individual conductors or redraw its bends.
@@ -57,11 +63,11 @@ Projects autosave in this browser's local storage. Use the menu for named projec
 
 One idealized source has separate line, neutral and equipment-ground reference terminals. A breaker can open manually and latches on a detected line-to-neutral or line-to-ground short. A switch joins or separates its two contact terminals. Conductors and splices form equipotential nets. Lights and duplex receptacles require a line/neutral pair. A reversed pair can energize a load while failing validation. Grounding is checked separately.
 
-The solver handles radial runs, always-powered loads, groups controlled by one single-pole switch, and groups controlled by two 3-way switches with any 4-way switches between them. It generates terminal-level connections for a new board copy, then grades the result through the same validator as manual wiring. Validation evaluates every combination of up to eight switches and checks each assigned load, loose ends, grounding, polarity and shorts. A test evaluates hypothetical energized operation even when the main control is off. The physical preview uses the actual power and breaker states.
+The solver runs power to each switch and on through its loads. It handles always-powered loads, groups controlled by one single-pole switch, and groups controlled by two 3-way switches with any 4-way switches between them. It generates terminal-level connections for a new board copy, then grades the result through the same validator as manual wiring. Validation evaluates every combination of up to eight switches and checks each assigned load, loose ends, grounding, polarity and shorts. A test evaluates hypothetical energized operation even when the main control is off. The physical preview uses the actual power and breaker states.
 
-Each splice in a junction box is its own net and joins wires only while its cap is seated. The box itself joins nothing, and bonding of a metal box is not modeled. Cap wire counts are practice values, not manufacturer ratings. Romex names set the wires in a cable. Gauge and ampacity are not checked. The solver can route through one junction box.
+Each splice in a junction box is its own net and joins wires only while its cap is seated. The box itself joins nothing, and bonding of a metal box is not modeled. Cap wire counts are practice values, not manufacturer ratings. Romex names set the wires in a cable. Gauge and ampacity are not checked. The solver can route through one junction box. Knockout counts and box fill are not checked.
 
-The model excludes current, impedance, voltage drop, series-load behavior, overload timing, arc and ground-fault interrupter behavior, split duplex devices, conduit capacity, terminal capacity, wire sizing and code compliance. The schematic is a terminal connection drawing. Its conductor paths may overlap. The solver can generate idealized individual runs that need different physical grouping in a real installation. Only one source is supported. Fully wired custom splice networks can be tested manually. Custom constraints and free-text blueprint interpretation are outside the solver.
+The model excludes current, impedance, voltage drop, series-load behavior, overload timing, arc and ground-fault interrupter behavior, split duplex devices, conduit capacity, terminal capacity, wire sizing and code compliance. The schematic is a terminal connection drawing. Its conductor paths may overlap. Two cables may land on one terminal, where a real device might need a pigtail. Only one source is supported. Fully wired custom splice networks can be tested manually. Custom constraints and free-text blueprint interpretation are outside the solver.
 
 **Passing a simulated test does not establish installation safety or code compliance. Real installations require inspection and approval by a qualified instructor or professional before energizing.**
 
@@ -73,6 +79,7 @@ Run `node --test tests/circuit.test.cjs` for deterministic network and persisten
 
 - **model.js** owns component definitions, route records, project format checks and local persistence. Routes reference stable component IDs. Each conductor separately records its two terminal assignments. The save format is version 2. Version 1 projects are upgraded by `migrate` when loaded or imported. A conductor end at a junction box holds the ID of its splice, or is empty while loose. `committed` decides which electrical node an end belongs to, and every view and test uses it.
 - **junction.js** gathers, releases, caps and uncaps conductors, and finds where a cable enters the box. **coach.js** works out the next hint from the board.
+- **runs.js** defines the boxes and their knockouts, and lays each cable in its own lane. Runs are derived from the layout and never saved.
 - **engine.js** builds electrical nets, evaluates breaker and load behavior, and grades circuit requirements across switch states. Add a component rule here alongside deterministic tests before exposing it in the inventory.
 - **solver.js** constructs supported templates and defines practice assignments. Extend both assignment definitions and validator expectations when introducing a new exam.
 - **render.js** draws components and orthogonal routes. **schematic.js** derives the terminal diagram from the same conductors.

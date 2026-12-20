@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const memory=new Map(),ctx=vm.createContext({crypto,structuredClone,localStorage:{getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)}});
 const run=s=>vm.runInContext(s,ctx);
-for(const f of ['model','junction','engine','solver','coach','render','schematic'])run(fs.readFileSync(path.join(__dirname,'..',f+'.js'),'utf8'));
+for(const f of ['model','junction','runs','engine','solver','coach','render','schematic'])run(fs.readFileSync(path.join(__dirname,'..',f+'.js'),'utf8'));
 run(`
  const at=(b,id,color)=>partEnds(b,'JB1').find(e=>e.other===id&&e.c.color===color).ref;
  const lit=(b,on=true)=>evaluate(b,{S1:on},true).loads.L1;
@@ -40,7 +40,7 @@ check('Neutrals capped inside a switch complete the light circuit','const b=thro
 check('A device splice does nothing until capped and stays clear of the terminals','const b=through(),s=gatherEnds(b,"S1",...whites(b));const open=lit(b);chooseCap(b,"S1",s.id,"orange");const ready=lit(b);tightenCap(b,"S1",s.id);return !open&&!ready&&lit(b)&&!evaluate(b,{S1:true},true).short&&validate(b).errors.length===0');
 check('A wire capped in a device cannot also be moved to a terminal','const b=through();capWhites(b);const before=JSON.stringify(b);try{attachEnd(b,"S1",whites(b)[0],"A");return false}catch{return JSON.stringify(b)===before}');
 check('Device splices survive export and appear in the schematic','const b=through(),n=b=>(schematic(b).match(/data-route/g)||[]).length,open=n(b);capWhites(b);const copy=checkFile(JSON.parse(JSON.stringify(b)));return lit(copy)&&open===4&&n(copy)===6');
-check('The solver starts clean on a wall with device splices','const b=through();capWhites(b);const s=solve(b);checkFile(s);return validate(s).pass&&splicesOf(partOf(s,"S1")).length===0');
+check('The solver starts clean on a wall with device splices','const b=through();capWhites(b);const s=solve(b);checkFile(s);return validate(s).pass&&splicesOf(partOf(s,"S1")).length===1');
 
 // Multi-location switching
 run(`const ways=n=>{const b=board('Ways',false);add(b,'panel',100,200);add(b,'light',500,200);add(b,'switch3',200,400);for(let i=2;i<n;i++)add(b,'switch4',200+i*50,400);add(b,'switch3',500,400);b.requirements.L1=b.parts.filter(isSwitch).map(s=>s.id).join('+');return b};
@@ -53,6 +53,29 @@ check('Control from several places needs exactly two 3-way switches','const b=wa
 check('Removing a switch clears requirements that used it','const b=ways(2);removePart(b,"S2");return !("L1" in b.requirements)');
 check('Romex is named from its wires, including cables saved before the names','const b=ways(2);return cableKind(cable(b,"P1","S1"))==="14/2"&&cableKind(cable(b,"S1","S2",[],CABLES["14/3"]))==="14/3"&&cableKind(cable(b,"P1","S1",[],["Red"]))==="red"&&cableKind(cable(b,"P1","S1",[],["Black","Red","Green"]))==="3 wires"');
 check('A spare wire can be capped off, saved and uncapped','const b=through(),ref=whites(b)[0],id=capSpare(b,"S1",ref);checkFile(JSON.parse(JSON.stringify(b)));const quiet=!evaluate(b).issues.some(m=>m.includes("only one"));loosenCap(b,"S1",id);const e=getEnd(b,"S1",ref);return quiet&&e.c[e.k]===""&&splicesOf(partOf(b,"S1")).length===0');
+
+// The solver uses real cable, and cable runs stay apart
+run(`const romexOnly=b=>b.routes.length>0&&b.routes.every(r=>cableKind(r)in CABLES);
+ const sample=()=>{const b=board();for(const p of b.parts)if(p.type==='socket')b.requirements[p.id]='always';else if(p.type==='light')b.requirements[p.id]='S'+(1+b.parts.indexOf(p)%3);return b};
+ const mixed=()=>{const b=ways(3);b.width=1000;b.height=590;add(b,'switch',700,400);add(b,'light',700,200);b.requirements.L2='S4';add(b,'socket',860,200);add(b,'socket',860,400);b.requirements.R1=b.requirements.R2='always';add(b,'switch',330,520);add(b,'switch3',860,520);return b};
+ const boxed=b=>{add(b,'jbox',320,300);return b};
+ // Problems on a wall: cables sharing a lane or a knockout, or running over a box.
+ function clashes(b){const seen=new Map(),holes=new Set(),bad=[];
+  for(const [id,r] of cableRuns(b)){
+   for(const k of r.keys){if(holes.has(k))bad.push('knockout '+k);holes.add(k)}
+   r.cells.forEach((c,i)=>{const n=r.cells[i+1];if(n){const e=[c,n].map(String).sort().join('|');if(seen.has(e))bad.push('lane '+e);seen.set(e,id)}
+    for(const p of b.parts){const o=outline(p);if(Math.abs(c[0]*10-p.x)<=o.w&&Math.abs(c[1]*10-p.y)<=o.h)bad.push('over '+p.id)}})}
+  return bad}`);
+for(const [name,make] of [['the sample wall','sample()'],['3-way, 4-way, plain and unused switches','mixed()'],['a junction box with 3-way switches','boxed(mixed())'],['one switch','assignment("Practical exam")']]){
+ check('The solver uses only 14/2 and 14/3 on '+name,'const b=solve('+make+');checkFile(clone(b));return romexOnly(b)&&validate(b).pass&&b.parts.every(p=>partEnds(b,p.id).every(e=>e.c[e.k]))');
+ test('Solved cables keep their own lanes and knockouts on '+name,()=>assert.equal(run('clashes(solve('+make+')).join()'),''))
+}
+check('Two cables between the same boxes run side by side','const b=board("Twin",false);add(b,"panel",100,200);add(b,"light",400,200);cable(b,"P1","L1");cable(b,"P1","L1");return clashes(b).length===0');
+check('A run goes around a box in its way','const b=board("Detour",false);add(b,"panel",100,200);add(b,"light",700,200);add(b,"socket",400,200);cable(b,"P1","L1");return clashes(b).length===0');
+check('A run passes through the bends the student taps','const b=board("Bends",false);add(b,"panel",100,200);add(b,"light",700,200);const r=cable(b,"P1","L1",[[300,500],[600,500]]);const cells=cableRuns(b).get(r.id).cells.map(String);return cells.includes("30,50")&&cells.includes("60,50")');
+check('Adding a cable leaves earlier runs where they were','const b=solve(sample()),last=b.routes.pop(),was=JSON.stringify([...cableRuns(b)]);b.routes.push(last);const now=[...cableRuns(b)];now.pop();return JSON.stringify(now)===was');
+check('Cables to a part at the wall edge or off the grid still draw','const b=board("Edge",false);b.grid=0;add(b,"panel",3,4);add(b,"light",997.3,588);add(b,"switch",333.7,211.2);cable(b,"P1","L1");cable(b,"S1","L1");cable(b,"S1","P1");return !/NaN|undefined/.test(renderWall(b,"Physical wall",""))');
+check('Every wall view renders each box','const b=solve(mixed());return ["Physical wall","Cable routing","Connections"].every(v=>{const s=renderWall(b,v,"L1");return !/NaN|undefined/.test(s)&&b.parts.every(p=>s.includes(\'data-part="\'+p.id+\'"\'))})');
 
 // Plays the exercise by doing only what each hint asks.
 function follow(setup,limit){return run(`(()=>{let b=${setup};const seen=[];
@@ -73,7 +96,7 @@ function follow(setup,limit){return run(`(()=>{let b=${setup};const seen=[];
   else if(s.go==='power')b.power=true;else if(s.go==='switch')partOf(b,'S1').on=true;else if(s.go==='lid')partOf(b,'JB1').open=false;
   else return {stuck:s.text,seen}}
  return {stuck:'limit',seen}})()`)}
-for(const [name,setup] of [['from an empty wall','assignment("Guided practice","junction-box")'],['from pre-run cables','start()'],['through the loose-end repair','assignment("Troubleshooting","junction-box")'],['through the 3-way lesson','assignment("Guided practice","three-way")'],['through the 4-way lesson','assignment("Guided practice","four-way")']])
+for(const [name,setup] of [['from an empty wall','assignment("Guided practice","junction-box")'],['from pre-run cables','start()'],['through the loose-end repair','assignment("Troubleshooting","junction-box")'],['through the first circuit','assignment("Guided practice","single-pole")'],['through the 3-way lesson','assignment("Guided practice","three-way")'],['through the 4-way lesson','assignment("Guided practice","four-way")']])
  test('Hints alone lead '+name+' to a passing circuit',()=>{const r=follow(setup,60);assert.ok(r.done&&r.pass,JSON.stringify(r))});
 test('Hints catch a splice that mixes jobs, and accept either switch contact',()=>{
  assert.match(run('(()=>{const b=start();gatherEnds(b,"JB1",at(b,"P1","Black"),at(b,"L1","White"));return nextStep(b).text})()'),/different job/);

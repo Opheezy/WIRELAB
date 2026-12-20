@@ -62,19 +62,20 @@ function nextStep(b){
  return {text:'Exercise complete. S1 controls L1 through '+box.id+'.',go:'test',label:'Run test',done:true}
 }
 
-// The 3-way and 4-way lessons: which terminal, or the neutral splice, each wire belongs on.
+// The first circuit, 3-way and 4-way lessons: which terminal, or the neutral splice, each wire belongs on.
 function chainPlan(b){
- const ids=CHAINS[b.exercise],path=['P1',...ids,'L1'],plain={Black:'L',White:'N',Green:'G'};
+ const ids=CHAINS[b.exercise]||['S1'],path=['P1',...ids,'L1'],plain={Black:'L',White:'N',Green:'G'};
  return path.slice(1).map((z,i)=>{
   const a=path[i],ends=(id,out)=>{
    const type=partOf(b,id).type;if(!type.startsWith('switch'))return plain;
+   if(type==='switch')return {Black:out?'B':'A',White:'splice',Green:'G'};
    if(type==='switch4')return out?{Black:'B1',Red:'B2',White:'splice',Green:'G'}:{Black:'A1',Red:'A2',White:'splice',Green:'G'};
    return i===0||i===path.length-2?{Black:'C',White:'splice',Green:'G'}:{Black:'T1',Red:'T2',White:'splice',Green:'G'}};
   return {a,z,kind:i===0||i===path.length-2?'14/2':'14/3',at:{[a]:ends(a,true),[z]:ends(z,false)}}
  })
 }
 function chainStep(b){
- const ids=CHAINS[b.exercise],path=['P1',...ids,'L1'],gone=path.find(id=>!partOf(b,id));
+ const ids=CHAINS[b.exercise]||['S1'],path=['P1',...ids,'L1'],gone=path.find(id=>!partOf(b,id));
  if(gone)return {text:'This exercise needs '+gone+'. Undo its removal or restart the exercise.'};
  const result=validate(b),open=(id,text)=>({text:'At '+id+', '+text,go:'open',label:'Open '+id,part:id});
  if(!result.pass){
@@ -105,5 +106,5 @@ function chainStep(b){
  }
  if(b.tripped||b.breakerOpen)return {text:'Open P1 and reset the breaker.',go:'inspect',label:'Open P1',part:'P1'};
  if(!b.power)return {text:'Turn on simulated power.',go:'power',label:'Power on'};
- return {text:'Exercise complete. Flip any switch, '+ids.join(' or ')+', and L1 changes.',go:'test',label:'Run test',done:true}
+ return {text:'Exercise complete. '+(ids.length===1?'Flip S1 to work L1.':'Flip any switch, '+ids.join(' or ')+', and L1 changes.'),go:'test',label:'Run test',done:true}
 }

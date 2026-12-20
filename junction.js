@@ -1,6 +1,5 @@
 // Splicing inside junction boxes and devices. Every function edits the board it is given and throws a readable
 // message, leaving the board unchanged, when the step is not possible.
-const BOX={w:76,h:56};
 const getSplice=(b,boxId,id)=>partOf(b,boxId)?.splices?.find(s=>s.id===id);
 const spliceEnds=(b,boxId,id)=>partEnds(b,boxId).filter(e=>e.c[e.k]===id);
 function getEnd(b,partId,ref){const e=partEnds(b,partId).find(e=>e.ref===ref);if(!e)throw Error('That conductor is no longer here.');return e}
@@ -37,18 +36,3 @@ function capSpare(b,partId,ref){
 }
 function tightenCap(b,boxId,id){const s=getSplice(b,boxId,id);if(!s?.cap)throw Error('Choose a cap first.');if(spliceEnds(b,boxId,id).length<2)throw Error('Gather at least two conductors.');s.tight=true}
 function loosenCap(b,boxId,id){const s=getSplice(b,boxId,id);if(!s?.tight)throw Error('This cap is not seated.');s.tight=false;s.cap=null;tidyBoxes(b)}
-
-// Where a cable crosses the enclosure wall, derived from its drawn path. Connections never depend on it.
-function cableEntry(b,r,k){
- const a=partOf(b,r.a),z=partOf(b,r.z),p=partOf(b,r[k]),pts=[[a.x,a.y]];
- for(const [x,y] of [...r.bends,[z.x,z.y]])pts.push([x,pts.at(-1)[1]],[x,y]);
- if(k==='z')pts.reverse();
- const turned=Math.abs(p.angle%180)===90,hw=(turned?BOX.h:BOX.w)/2,hh=(turned?BOX.w:BOX.h)/2;
- for(let i=1;i<pts.length;i++){
-  const [x,y]=pts[i],[px,py]=pts[i-1];
-  if(Math.abs(x-p.x)<=hw&&Math.abs(y-p.y)<=hh)continue;
-  if(y===py)return x>px?{side:'right',x:p.x+hw,y}:{side:'left',x:p.x-hw,y};
-  return y>py?{side:'bottom',x,y:p.y+hh}:{side:'top',x,y:p.y-hh};
- }
- return {side:'left',x:p.x-hw,y:p.y}
-}
