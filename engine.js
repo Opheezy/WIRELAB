@@ -1,11 +1,16 @@
-function evaluate(b,states={},energized=b.power&&!b.tripped&&!b.breakerOpen){
- const issues=[],faults=[],unsupported=[],loads={},circuits={},sounding={},links=[],sources=b.parts.filter(p=>p.type==='panel');
+// How the wires are landed. It is the same in every switch position, so a test of many positions reads it once.
+function wiresOf(b){
+ const issues=[],links=[];
  for(const r of b.routes)for(const c of r.cores){let open=false;
  for(const k of ['a','z']){const p=partOf(b,r[k]);if(!p||committed(b,r,c,k)||(!c[k]&&p.type!=='jbox'))continue;open=true;issues.push(p.id+' · '+c.color.toLowerCase()+' conductor from '+r[k==='a'?'z':'a']+(c[k]?' is in '+c[k]+', which has no seated cap':' is loose'))}
  if(['a','z'].some(k=>!c[k]&&partOf(b,r[k])?.type!=='jbox')){issues.push(r.a+' → '+r.z+' · loose '+c.color.toLowerCase()+' conductor');open=true}
  if(open)continue;
  const ok=['a','z'].every(k=>{const p=partOf(b,r[k]);return p&&terminalsOf(p).includes(c[k])});if(!ok){issues.push('Invalid terminal on '+r.a+' → '+r.z);continue}links.push([committed(b,r,c,'a'),committed(b,r,c,'z'),r,c])}
  for(const p of b.parts)for(const s of splicesOf(p))if(s.tight&&!s.spare&&partEnds(b,p.id).filter(e=>e.c[e.k]===s.id).length<2)issues.push(p.id+' · '+s.id+' holds only one conductor');
+ return {issues,links}
+}
+function evaluate(b,states={},energized=b.power&&!b.tripped&&!b.breakerOpen,wires=wiresOf(b)){
+ const issues=[...wires.issues],links=wires.links,faults=[],unsupported=[],loads={},circuits={},sounding={},sources=b.parts.filter(p=>p.type==='panel');
  // Electrical nets, with the contacts of some devices held open.
  const isOn=p=>states[p.id]??p.on,locked=new Set(),pairs=off=>b.parts.filter(p=>!off.has(p.id)).flatMap(p=>contacts(p,isOn(p)).map(c=>c.map(t=>key(p.id,t))));
  const nets=off=>{const parent=new Map(),find=k=>{while(parent.has(k))k=parent.get(k);return k};for(let [a,z] of [...links,...pairs(off)]){a=find(a);z=find(z);if(a!==z)parent.set(z,a)}return find};
@@ -22,7 +27,7 @@ function evaluate(b,states={},energized=b.power&&!b.tripped&&!b.breakerOpen){
  for(const r of b.routes)for(const c of r.cores){
    const a=committed(b,r,c,'a'),z=committed(b,r,c,'z');if(c.color==='Green'&&a&&z&&find(a)!==g)issues.push(r.a+' → '+r.z+' · grounding conductor outside ground net');
  }
- for(const p of b.parts){if(TYPES[p.type].includes('G')&&net(p,'G')!==g)issues.push(p.id+' · open equipment ground');
+ for(const p of b.parts){if(TYPES[p.type].includes('G')&&net(p,'G')!==g&&!isIdle(b,p))issues.push(p.id+' · open equipment ground');
  if(!isLoad(p))continue;
  if(locked.has(p.id)){issues.push(p.id+' · power is on the LOAD terminals, so it will not set. Move it to LINE');loads[p.id]=false;continue}
  const a=net(p,'L'),z=net(p,'N'),reverse=a===n&&live.includes(z),known=[...live,n,g],feed=live.indexOf(reverse?z:a);
@@ -52,6 +57,18 @@ function evaluate(b,states={},energized=b.power&&!b.tripped&&!b.breakerOpen){
    for(const p of list)sounding[p.id]=!!loads[p.id]&&list.some(q=>loads[q.id]&&isOn(q)&&circuits[q.id]===circuits[p.id])}
   return [...found.values()].map(list=>list.map(p=>p.id))
  }
+}
+// A switch or disconnect with no cable yet does nothing, so it is not a fault.
+const isIdle=(b,p)=>noNeutral(p)&&!b.routes.some(r=>r.a===p.id||r.z===p.id);
+// The switch positions to test, starting with every switch off. Up to eight switches get every combination. On a bigger
+// wall each group gets every combination of its own switches, with all the others off and then on.
+function switchStates(b,sw){
+ const all=ids=>Array.from({length:2**ids.length},(_,i)=>Object.fromEntries(ids.map((id,j)=>[id,!!(i&(1<<j))]))),ids=sw.map(s=>s.id);
+ if(ids.length<=8)return {list:all(ids),every:true};
+ const groups=new Map();for(const p of b.parts.filter(isLoad)){const g=controlIds(b,b.requirements[p.id]);if(g?.length)groups.set([...g].sort().join(),g)}
+ const used=new Set([...groups.values()].flat()),sets=[...groups.values(),...ids.filter(id=>!used.has(id)).map(id=>[id])];
+ const rest=v=>Object.fromEntries(ids.map(id=>[id,v]));
+ return {list:[rest(false),...sets.filter(g=>g.length<=8).flatMap(g=>[false,true].flatMap(v=>all(g).map(s=>({...rest(v),...s}))))],every:false,tooBig:sets.find(g=>g.length>8)}
 }
 // Every neutral meets at the panel bar, so that bar is taken apart here. Away from the panel, each circuit's
 // neutral must stay separate and return beside its own hot.
@@ -90,15 +107,15 @@ function validate(b){
    if(evaluate(bare,Object.fromEntries(sw.map(s=>[s.id,true])),true).loads.L1)errors.add('Feed L1 through the junction box')
  }
  if(!loads.length)errors.add('Place at least one load');
- if(sw.length>8)limits.add('Assignment testing supports up to eight switches');
+ const plan=switchStates(b,sw);if(plan.tooBig)limits.add('Testing supports up to eight switches in one group');
  for(const p of loads)if(!controlIds(b,b.requirements[p.id]))errors.add(p.id+' · specify its required behavior');
  // Multi-location control has no fixed "on" position: every flip of any switch must change the light.
- const rest={},circuits={};
- for(let i=0;i<(sw.length>8?1:2**sw.length);i++){const states={...ready,...Object.fromEntries(sw.map((s,j)=>[s.id,!!(i&(1<<j))]))},r=evaluate(b,states,true);
+ const rest={},circuits={},wires=wiresOf(b);
+ for(let i=0;i<plan.list.length;i++){const states={...ready,...plan.list[i]},r=evaluate(b,states,true,wires);
  r.issues.forEach(x=>errors.add(x));Object.assign(circuits,r.circuits);
   if(r.groups.length>1){const main=[...r.groups].sort((m,n)=>n.length-m.length)[0];for(const id of r.groups.filter(x=>x!==main).flat())errors.add(id+' · is not interconnected with '+main[0]+'. Join the red signal wires with 14/3')}r.unsupported.forEach(x=>limits.add(x));
- for(const d of cuts){const off=evaluate(b,{...states,[d.id]:false},true);off.issues.forEach(x=>errors.add(x));for(const p of loads)if(b.cutoffs?.[p.id]===d.id&&off.loads[p.id])errors.add(p.id+' · stays on when '+d.id+' is off');for(const p of loads)if(isAlarm(p)&&r.loads[p.id]&&!off.loads[p.id])(cutBy[p.id]??=new Set()).add(d.id)}
- for(const g of gfcis){const off=evaluate(b,{...states,[g.id]:false},true).loads;for(const p of loads)if(p!==g&&r.loads[p.id])((off[p.id]?kept:lost)[p.id]??=new Set()).add(g.id)}
+ for(const d of cuts){const off=evaluate(b,{...states,[d.id]:false},true,wires);off.issues.forEach(x=>errors.add(x));for(const p of loads)if(b.cutoffs?.[p.id]===d.id&&off.loads[p.id])errors.add(p.id+' · stays on when '+d.id+' is off');for(const p of loads)if(isAlarm(p)&&r.loads[p.id]&&!off.loads[p.id])(cutBy[p.id]??=new Set()).add(d.id)}
+ for(const g of gfcis){const off=evaluate(b,{...states,[g.id]:false},true,wires).loads;for(const p of loads)if(p!==g&&r.loads[p.id])((off[p.id]?kept:lost)[p.id]??=new Set()).add(g.id)}
  for(const p of loads){let req=b.requirements[p.id],ids=controlIds(b,req);if(!ids)continue;if(i===0)rest[p.id]=r.loads[p.id];
   const want=!ids.length||(ids.length===1&&partOf(b,ids[0]).type==='switch'?states[ids[0]]:ids.reduce((v,id)=>v!==states[id],rest[p.id]));if(r.loads[p.id]!==want)errors.add(p.id+' · fails required control ('+req+')')}}
  const guards={};for(const p of loads){const by=[...(lost[p.id]||[])].filter(g=>!kept[p.id]?.has(g));if(by.length)guards[p.id]=by;if(b.gfci?.[p.id]&&p.type!=='gfci'&&!by.length)errors.add(p.id+' · needs GFCI protection. Feed it from the LOAD side of a GFCI receptacle')}
@@ -106,7 +123,7 @@ function validate(b){
   if(want==='own'){if(loads.some(q=>q!==p&&circuits[q.id]===have&&!(isAlarm(p)&&isAlarm(q))))errors.add(p.id+' · needs a circuit of its own')}
   else if(have!==want)errors.add(p.id+' · wire it to circuit '+want+', not '+have)}
  for(const p of loads)if(isAlarm(p)&&guards[p.id])guards[p.id].forEach(g=>(cutBy[p.id]??=new Set()).add(g));
- return {errors:[...errors],limits:[...limits],circuits,guards,cutBy:Object.fromEntries(Object.entries(cutBy).map(([k,v])=>[k,[...v]])),pass:!errors.size&&!limits.size}
+ return {tested:plan.list.length,every:plan.every,idle:b.parts.filter(p=>isIdle(b,p)).map(p=>p.id),errors:[...errors],limits:[...limits],circuits,guards,cutBy:Object.fromEntries(Object.entries(cutBy).map(([k,v])=>[k,[...v]])),pass:!errors.size&&!limits.size}
 }
 // --- Board rules. These are planning assumptions, not a code check.
 const loadVA=(b,p)=>rulesOf(b)[{light:'lightVA',smoke:'smokeVA'}[p.type]||'socketVA'];

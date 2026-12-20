@@ -22,6 +22,11 @@ function joinGroup(b,boxId,ref,id){
 }
 function releaseEnd(b,partId,ref){const e=unlocked(b,partId,getEnd(b,partId,ref));e.c[e.k]='';tidyBoxes(b)}
 function attachEnd(b,partId,ref,terminal){if(!postsOf(partOf(b,partId)).includes(terminal))throw Error('No such terminal.');const e=unlocked(b,partId,getEnd(b,partId,ref));e.c[e.k]=terminal;tidyBoxes(b)}
+// Puts another device in the same box. A wire stays where it is if the new device has that terminal, or comes loose.
+function swapDevice(b,id,type){
+ const p=partOf(b,id);p.type=type;p.on=type==='gfci';if(type==='gfci')delete b.gfci?.[id];
+ for(const e of partEnds(b,id))if(e.c[e.k]&&!terminalsOf(p).includes(e.c[e.k]))e.c[e.k]='';tidyBoxes(b)
+}
 function chooseCap(b,boxId,id,cap){
  const s=getSplice(b,boxId,id),n=spliceEnds(b,boxId,id).length;
  if(s.tight)throw Error('This cap is already seated.');

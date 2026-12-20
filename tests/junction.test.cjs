@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const memory=new Map(),ctx=vm.createContext({crypto,structuredClone,localStorage:{getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)}});
 const run=s=>vm.runInContext(s,ctx);
-for(const f of ['model','junction','runs','engine','solver','coach','render','schematic','xray'])run(fs.readFileSync(path.join(__dirname,'..',f+'.js'),'utf8'));
+for(const f of ['model','junction','runs','engine','solver','planner','coach','render','schematic','xray'])run(fs.readFileSync(path.join(__dirname,'..',f+'.js'),'utf8'));
 run(`
  const at=(b,id,color)=>partEnds(b,'JB1').find(e=>e.other===id&&e.c.color===color).ref;
  const lit=(b,on=true)=>evaluate(b,{S1:on},true).loads.L1;

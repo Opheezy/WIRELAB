@@ -80,6 +80,16 @@ A panel can have up to three branch circuits. Open the panel to change the numbe
 
 Solver solutions use only 14/2 and 14/3 Romex. Test lists any other wiring as a note that does not affect the grade.
 
+## Changing a finished wall
+
+Place new parts beside a wall that already works, then open **Circuit solver**. Lights and switches that work together share one group. A load with no control chosen is filled in from its wiring when the wiring leaves no doubt. Otherwise the solver asks.
+
+**Generate solution** then says whether the change is possible, and why not if the parts cannot do it. For example, six places of control need two 3-way and four 4-way switches. It offers device swaps or fewer switches, shows new, removed and kept cable on a picture of the wall, and can list the work step by step. Nothing changes until you apply it, and one Undo puts the old wall back.
+
+The planner first tries to add to the wiring in place. If that cannot work, it plans again and favors the cables already there. Every plan shown has passed the same test as manual wiring and the board rules. Test offers **Show me how to fix it** on a wired wall that fails, except in lessons and the exam.
+
+It swaps switches for other switch types and a receptacle for a GFCI. It does not move devices or buy extra ones for you. Loose connectors must be replaced with box splices first.
+
 ## Editing and saving
 
 Tap a library part and then a board location, or drag from the library on desktop. Drag a placed part, or choose Move, tap a component and tap its destination. The inspector supports rotation, duplication and removal. Use Settings to rename a project, resize the board or set the grid spacing. Drag empty wall to pan, pinch or scroll to zoom and tap Fit to recenter. Tap a cable to see which ends are still loose, redraw its bends or change the wires inside it.
@@ -99,7 +109,7 @@ Projects autosave in this browser's local storage. Use the menu for named projec
 
 One idealized source has separate line, neutral and equipment-ground reference terminals. A breaker can open manually and latches on a detected line-to-neutral or line-to-ground short. A switch joins or separates its two contact terminals. Conductors and splices form equipotential nets. Lights and receptacles require a line/neutral pair. A reversed pair can energize a load while failing validation. Grounding is checked separately.
 
-The solver handles always-powered loads, groups controlled by one single-pole switch, and groups controlled by two 3-way switches with any 4-way switches between them. It generates terminal-level connections for a new board copy, then grades the result through the same validator as manual wiring. Validation evaluates every combination of up to eight switches and checks each assigned load, loose ends, grounding, polarity and shorts. A test evaluates hypothetical energized operation even when the main control is off. The physical preview uses the actual power and breaker states.
+The solver handles always-powered loads, groups controlled by one single-pole switch, and groups controlled by two 3-way switches with any 4-way switches between them. It generates terminal-level connections for a new board copy, then grades the result through the same validator as manual wiring. Validation evaluates every combination of up to eight switches. On a wall with more, each group gets every combination of its own switches with the others off and then on. It checks each assigned load, loose ends, grounding, polarity and shorts. A test evaluates hypothetical energized operation even when the main control is off. The physical preview uses the actual power and breaker states.
 
 Each splice in a junction box is its own net and joins wires only while its cap is seated. The box itself joins nothing, and bonding of a metal box is not modeled. Cap wire counts are practice values, not manufacturer ratings. Romex names set the wires in a cable. Gauge and ampacity are not checked. The solver can route through junction boxes. Box fill is a planning estimate from the board rules, shown in Test as a note. Knockout counts are not checked.
 
@@ -109,7 +119,7 @@ The model excludes measured current (X-ray shows an estimate from planning loads
 
 ## Testing
 
-Run `node --test tests/circuit.test.cjs` for deterministic network and persistence tests. Run `node --test tests/junction.test.cjs` for junction box, hint and save-format tests. Run `node tests/junction-touch.mjs` to play the junction box exercise with native touch input at 390, 360 and 320 pixels wide; set `WIRELAB_SHOTS` to a folder to keep its screenshots. Run `node tests/browser.mjs` for a loopback browser test using native touch input at 390 × 844 under a repository subpath. The browser tests require Node 22+ and Edge on Windows, or set `WIRELAB_BROWSER` to a Chromium executable. They use an isolated temporary browser profile. In a restricted, already isolated CI container, `WIRELAB_ISOLATED_TEST=1` enables Chromium's sandbox compatibility flags for them.
+Run `node --test tests/circuit.test.cjs` for deterministic network and persistence tests. Run `node --test tests/junction.test.cjs` for junction box, hint and save-format tests. Run `node --test tests/planner.test.cjs` for changes to finished walls. Run `node tests/junction-touch.mjs` to play the junction box exercise with native touch input at 390, 360 and 320 pixels wide; set `WIRELAB_SHOTS` to a folder to keep its screenshots. Run `node tests/browser.mjs` for a loopback browser test using native touch input at 390 × 844 under a repository subpath. The browser tests require Node 22+ and Edge on Windows, or set `WIRELAB_BROWSER` to a Chromium executable. They use an isolated temporary browser profile. In a restricted, already isolated CI container, `WIRELAB_ISOLATED_TEST=1` enables Chromium's sandbox compatibility flags for them.
 
 ## Extending the prototype
 
@@ -117,6 +127,7 @@ Run `node --test tests/circuit.test.cjs` for deterministic network and persisten
 - **junction.js** gathers, releases, caps and uncaps conductors, and finds where a cable enters the box. **coach.js** works out the next hint from the board.
 - **runs.js** defines the boxes and their knockouts, and lays each cable in its own lane. Runs are derived from the layout and never saved.
 - **engine.js** builds electrical nets, evaluates breaker and load behavior, and grades circuit requirements across switch states. Add a component rule here alongside deterministic tests before exposing it in the inventory.
+- **planner.js** reads what existing wiring does, diagnoses a request, and plans the smallest tested change to a wired wall. Add a check to `diagnose`, or a device swap to `repairs`, to cover a new part. **planui.js** shows groups, problems and plans.
 - **solver.js** constructs supported templates and defines practice assignments. Extend both assignment definitions and validator expectations when introducing a new exam.
 - **xray.js** works out the current in every conductor and draws the X-ray view.
 - **render.js** draws components and orthogonal routes. **schematic.js** derives the terminal diagram from the same conductors.

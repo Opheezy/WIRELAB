@@ -1,0 +1,103 @@
+// The circuit solver's screens: who works with whom, what is in the way, and a plan to look over before anything changes.
+let groupEdit=[],groupOpen=-1,adopted=[];
+const groupName=g=>g.loads.length?andList(g.loads):'New group';
+// Loads that work together share one set of switches. The groups live in the board's requirements.
+function requirements(stay){
+ if(!stay){groupOpen=-1;adopted=[];const c=clone(b);const notes=adoptWiring(c);if(notes.length){edit(()=>b.requirements=c.requirements);adopted=notes}groupEdit=controlGroups(b)}
+ const at=stay?[body.scrollTop,sheet.scrollTop]:[0,0];dialog('Circuit solver');
+ const loads=b.parts.filter(canShutOff),sw=b.parts.filter(isSwitch),alarms=b.parts.filter(isAlarm),again=()=>requirements(true);
+ el('p','Put the lights and switches that work together in one group. Then generate a solution.');
+ if(adopted.length)el('p','Filled in from your wiring: '+adopted.join('. ')+'.',body,'good');
+ const write=fn=>{edit(()=>{const always=new Set(loads.filter(p=>b.requirements[p.id]==='always').map(p=>p.id));fn(always);
+  for(const p of loads){const g=groupEdit.find(g=>g.loads.includes(p.id));if(always.has(p.id))b.requirements[p.id]='always';else if(g?.ids.length)b.requirements[p.id]=g.ids.join('+');else delete b.requirements[p.id]}});again()};
+ const chips=(list,on,label,tap)=>{const row=el('div','',body,'row chipset');for(const p of list){const yes=on(p),n=btn((yes?'✓ ':'')+label(p),()=>tap(p,yes),row,yes?'active':'');n.setAttribute('aria-pressed',yes)}return row};
+ el('h3','Switch groups');
+ groupEdit.forEach((g,i)=>{
+  const card=el('div','',body,'card group'),head=el('div','',card,'grouphead'),text=el('span','',head);el('b',groupName(g),text);
+  el('small',g.ids.length?'Worked by '+andList(g.ids):'No switch chosen yet',text);
+  btn(groupOpen===i?'Done':'Edit',()=>{groupOpen=groupOpen===i?-1:i;again()},head);
+  if(g.ids.length&&g.loads.length&&!fitsJob(b,g.ids))el('p',g.ids.length===1?'A '+KIND[partOf(b,g.ids[0]).type]+' cannot work alone. The solver will show a fix.':'These switches do not fit together yet. The solver will show a fix.',card,'amber');
+  if(groupOpen!==i)return;
+  const inside=(title,list,on,label,tap)=>{el('small',title,card);const row=chips(list,on,label,tap);card.append(row)};
+  inside('Works these',loads,p=>g.loads.includes(p.id),p=>p.id,(p,yes)=>write(always=>{always.delete(p.id);for(const o of groupEdit)o.loads=o.loads.filter(id=>id!==p.id);if(!yes)g.loads=loads.filter(q=>q===p||g.loads.includes(q.id)).map(q=>q.id)}));
+  if(sw.length)inside('From these switches',sw,p=>g.ids.includes(p.id),p=>p.id+' · '+KIND[p.type],(p,yes)=>write(()=>{g.ids=yes?g.ids.filter(id=>id!==p.id):sw.filter(q=>q===p||g.ids.includes(q.id)).map(q=>q.id)}));
+  else el('p','There are no switches on the wall yet.',card);
+  btn('Remove group',()=>write(()=>{groupEdit.splice(i,1);groupOpen=-1}),card)});
+ btn('+ New switch group',()=>{groupEdit.push({ids:[],loads:[]});groupOpen=groupEdit.length-1;again()});
+ el('h3','Always powered');
+ if(alarms.length)el('p',alarms.map(p=>p.id).join(', ')+(alarms.length>1?': always powered, on one circuit, and linked with 14/3 so they sound together.':': always powered. Add more alarms and they are linked with 14/3.'));
+ chips(loads,p=>b.requirements[p.id]==='always',p=>p.id,(p,yes)=>write(always=>{if(yes)return always.delete(p.id);always.add(p.id);for(const g of groupEdit)g.loads=g.loads.filter(id=>id!==p.id)}));
+ const open=loads.filter(p=>!b.requirements[p.id]).map(p=>p.id);if(open.length)el('p',andList(open)+(open.length===1?' has':' have')+' no control yet. Add '+(open.length===1?'it':'each')+' to a group, or tap it here to keep it always on.',body,'amber');
+ const pick=(list,map,value)=>chips(list,p=>b[map]?.[p.id]===value,p=>p.id,(p,yes)=>{edit(()=>{b[map]={...b[map]};if(yes)delete b[map][p.id];else b[map][p.id]=value});again()});
+ const guard=loads.filter(p=>p.type!=='gfci');if(guard.length){el('h3','Needs GFCI protection');pick(guard,'gfci',true);if(!b.parts.some(p=>p.type==='gfci'))el('p','There is no GFCI receptacle on the wall yet. The solver can suggest one.')}
+ for(const d of b.parts.filter(p=>p.type==='disconnect')){el('h3',d.id+' shuts off');pick(loads,'cutoffs',d.id)}
+ listRow('Circuits and rules',circuitVA(b)+' VA per circuit, box space and circuit choices',ICON.gear,circuitRules);
+ el('p',b.routes.length?'The solver keeps the cables you have and shows every change before anything moves.':'The solver uses 14/2 and 14/3 Romex. It brings power from the panel once per circuit, then shares it between boxes that have constant hot and neutral.');
+ btn('Generate solution',generate,body,'gold');
+ if(b.routes.length)btn('Start over with a fresh layout',()=>{preview=solve(b);showPreview(1)});
+ [body.scrollTop,sheet.scrollTop]=at
+}
+let planRun=0;
+// A wired wall gets a plan of changes. An empty one gets a whole layout, shown a cable at a time.
+function generate(){
+ if(!b.routes.length&&!diagnose(b).length){preview=solve(b);return showPreview(1)}
+ dialog('Checking your wall');el('p','Reading the wiring and testing every switch position…').setAttribute('role','status');
+ const run=++planRun;setTimeout(()=>{if(run!==planRun||!sheet.open||$('title').textContent!=='Checking your wall')return;try{showPlan(planWork(b),0)}catch(e){requirements();tell(e.message)}},60)
+}
+// One problem: what it is, why it happens, and what to do, with any choice only the student can make.
+function problemCard(p,quiet){
+ const card=el('div','',body,'card problem');el('strong',p.title,card);if(p.why)el('p',p.why,card);if(p.fix&&!quiet)el('p',p.fix,card);
+ if(p.actions.length){const row=el('div','',card,'row');for(const a of p.actions)btn(a.label,()=>{edit(()=>a.set(b));generate()},row)}
+ return card}
+const section=(title,count)=>{const d=document.createElement('details'),s=document.createElement('summary');s.textContent=title+' · '+count;d.append(s);body.append(d);return d};
+function showPlan(r,i){
+ const p=r.plans[i];if(!p)return showProblems(r);
+ dialog(i?'Another way':'Solution');const none=!p.added.length&&!p.removed.length&&!p.moved.length&&!p.swaps.length;
+ el('strong',(none?'✓ ':'')+planState(p),body,'verdict '+(none?'good':p.swaps.length||p.drops.length?'amber':'good'));
+ el('p',planGoal(p.w,r.read));
+ if(r.assumed.length)el('p','Kept as wired: '+r.assumed.join('. ')+'.');
+ if(!none){
+  const pic=el('div','',body,'planpic');pic.innerHTML=planPicture(r.old,p);
+  const key=el('div','',body,'plankey');for(const [c,t,n] of [['new','New cable',p.added.length],['gone','Removed',p.removed.length],['swap','Swapped device',p.swaps.length],['land','Wires moved',p.moved.length]])if(n)el('span',t,key,c);el('span','Stays',key,'stay')}
+ for(const x of r.problems)problemCard(x,p.drops.length);
+ for(const d of p.drops)el('p',andList(d.loads)+' would work from '+andList(d.ids)+'. '+andList(d.left)+(d.left.length===1?' stays':' stay')+' on the wall without '+(d.left.length===1?'a job':'jobs')+'.');
+ if(r.faults.length){const c=el('div','',body,'card problem');el('strong',p.moved.length||p.removed.length||p.added.length?'The plan also fixes faults in the wiring now':'Faults in the wiring now',c);for(const m of r.faults.slice(0,4))el('p',m+'.',c);if(r.faults.length>4)el('p','And '+(r.faults.length-4)+' more.',c)}
+ if(!none){
+  el('h3','What changes');const list=el('div','',body,'card changes'),line=(c,t)=>el('p',t,list,c),name=x=>cableKind(x)+' · '+x.a+' → '+x.z;
+  for(const s of p.swaps)line('swap','Swap '+s.id+': '+KIND[s.from]+' → '+KIND[s.to]);
+  for(const x of p.removed)line('gone','Remove '+name(x));for(const x of p.added)line('new','Add '+name(x));
+  for(const m of p.moved)line('land','Move '+some(m.ends.length,'wire')+' inside '+m.id);if(p.circuits)line('new','Use '+some(p.circuits,'more breaker')+' at the panel');
+  if(p.kept.length){const d=section('Stays as it is',some(p.kept.length,'cable'));el('p',p.kept.map(name).join(', ')+'.',d)}
+ }
+ el('p','✓ Tested in '+p.test.tested+' switch positions'+(p.test.every?', every one there is':', each group against the others on and off')+'. Shorts, grounds, neutrals, polarity, GFCI trips, circuit load and box space all pass.',body,'good');
+ for(const t of protection(p.w,p.test))el('p',t);
+ if(!none){btn('Apply these changes',()=>applyPlan(r,p),body,'gold');btn('Show me step by step',()=>showSteps(r,i))}
+ if(r.plans.length>1){el('h3','Other ways');r.plans.forEach((q,n)=>{if(n!==i)listRow(q.drops.length?'Leave out '+andList(q.drops.flatMap(d=>d.left)):q.swaps.length?'Swap '+andList(q.swaps.map(s=>s.id)):planState(q),'Add '+q.added.length+', remove '+q.removed.length+', keep '+some(q.kept.length,'cable'),n?ICON.flip:ICON.bulb,()=>showPlan(r,n))})}
+ if(r.problems.length||p.swaps.length)btn('Change my groups',()=>requirements());
+ btn(none?'Close':'Cancel and keep my wall',()=>sheet.close());
+ el('p','A pass here means the simulated circuit works. It is not a code inspection.')
+}
+function showProblems(r){
+ dialog('Before it can be solved');el('strong',r.problems.length===1?'One thing to settle':capital(some(r.problems.length,'thing'))+' to settle',body,'verdict amber');
+ for(const x of r.problems)problemCard(x);
+ if(r.faults.length){const c=el('div','',body,'card problem');el('strong','Faults in the wiring now',c);for(const m of r.faults.slice(0,4))el('p',m+'.',c)}
+ btn('Change my groups',()=>requirements(),body,'gold');btn('Close',()=>sheet.close())
+}
+function showSteps(r,i){
+ dialog('Step by step');el('p','Do these by hand to practice, or go back and apply them all at once. Your wall has not changed yet.');
+ const list=el('ol','',body,'steps');for(const s of planSteps(r.old,r.plans[i]))el('li',s,list);btn('Back to the solution',()=>showPlan(r,i),body,'gold')
+}
+// Puts the plan on the wall as one change, so one undo brings the old wall back.
+function applyPlan(r,p){
+ if(JSON.stringify([b.parts.map(q=>[q.id,q.type,q.x,q.y]),b.routes])!==JSON.stringify([r.old.parts.map(q=>[q.id,q.type,q.x,q.y]),r.old.routes]))throw Error('The wall has changed since this plan was made. Generate it again.');
+ const w=clone(p.w);edit(()=>{for(const q of w.parts)if(isSwitch(q))q.on=partOf(b,q.id).on;Object.assign(b,{parts:w.parts,routes:w.routes,requirements:w.requirements,power:false,tripped:false,breakerOpen:false});for(const k of ['gfci','cutoffs','circuits'])if(w[k])b[k]=w[k]});
+ sheet.close();msg('Done. Power is off. Turn it on and try the switches, or tap Undo to go back.')
+}
+// The wall after the plan, with what is new, gone and swapped marked on it.
+function planPicture(old,p){
+ const w=clone(p.w);w.routes.push(...clone(p.removed));for(const q of w.parts)if(old.routes.length&&splicesOf(q).length)q.open=false;
+ const gone=new Set(p.removed.map(r=>r.id)),fresh=new Set(p.added.map(r=>r.id)),runs=cableRuns(w),ring=(id,c)=>{const q=partOf(w,id),o=outline(q);return `<rect x="${q.x-o.w-9}" y="${q.y-o.h-9}" width="${2*o.w+18}" height="${2*o.h+18}" rx="10" class="${c}"/>`};
+ const marks=w.routes.filter(r=>gone.has(r.id)||fresh.has(r.id)).map(r=>{const pts=runs.get(r.id).points;return `<path d="${runPath(pts)}" class="${gone.has(r.id)?'gone':'new'}"/>`}).join('');
+ const shown=clone(w);shown.routes=w.routes.filter(r=>!gone.has(r.id));
+ return `<svg viewBox="0 0 ${w.width} ${w.height}" role="img" aria-label="${p.added.length} new cables, ${p.removed.length} removed, ${p.swaps.length} devices swapped"><g>${renderWall(shown,'Physical wall','')}</g><g class="planmarks">${marks}${p.moved.map(m=>ring(m.id,'land')).join('')}${p.swaps.map(s=>ring(s.id,'swap')).join('')}</g></svg>`
+}
