@@ -223,6 +223,11 @@ try{
  for(const [w,h] of [[320,568],[390,844]]){await size(w,h);await js('openBench("SA2")');await wait(400);await shot('smoke-bench-'+w);await js('closeBench()')}
  await js('openBench("SA3")');await wait(400);const tie=await js('view.ends.find(e=>e.c.color==="Red").ref');await drag(tie,await toClient('({x:view.W/2,y:view.H-90})'));assert.equal(await js('getEnd(b,"SA3",'+JSON.stringify(tie)+').c[getEnd(b,"SA3",'+JSON.stringify(tie)+').k]'),'');
  await button('Press TEST');assert.equal(await loud(),'SA3');assert.match(await js('$("note").textContent'),/stayed quiet/);await shot('smoke-unlinked');await drag(tie,await toClient('view.spots.I'));assert.equal(await loud(),'SA1,SA2,SA3');await js('closeBench();test()');assert.match(await js('body.textContent'),/Passed/);await js('sheet.close()');
+ // Wiring happens by hand only: no terminal lists on a part or a cable.
+ await size(390,844);await js('activate(assignment("Guided practice","single-pole"));cable(b,"P1","S1");inspect("S1")');const onSheet=()=>js('[...body.querySelectorAll("button,label")].map(n=>n.textContent)');
+ assert.deepEqual((await onSheet()).filter(t=>/No conductor|→ P1$/.test(t)&&!t.startsWith('14/')),[]);assert.ok((await onSheet()).includes('Wire and splice by hand'));await shot('hand-part');
+ await js('inspectRoute(b.routes[0])');assert.equal(await js('body.querySelectorAll("select").length'),1);assert.match(await js('body.textContent'),/S1: black, white, green still to connect/);await shot('hand-cable');
+ await button('Wire by hand at S1');assert.equal(await js('bench.open&&!sheet.open&&benchId'),'S1');await wait(300);await drag(await end('P1','Black'),await toClient('view.spots.A'));assert.equal(await js('b.routes[0].cores[0].z'),'A');await js('closeBench();inspectRoute(b.routes[0])');assert.match(await js('body.textContent'),/S1: white, green still to connect/);await js('sheet.close()');
  await size(390,844);await js('activate(assignment("Guided practice","single-pole"))');assert.match(await js('$("coach").textContent'),/14\/2 Romex from P1 to S1/);await js('activate(Object.assign(solve(b),{exercise:"single-pole"}))');await shot('box-first');await js('openBench("L1")');await shot('box-bench-light');await js('closeBench()');
 
  // X-ray: from the whole wall to wires to copper, then a switch, a wire card and a ground fault.

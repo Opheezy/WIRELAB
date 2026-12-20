@@ -10,7 +10,7 @@ Open `index.html` in a modern desktop browser, or run `node serve.mjs` in this f
 
 1. Open the upper-left workshop menu and choose **Guided practice**, then **First circuit**. The assignment is to control L1 with S1.
 2. Select **Cable**, choose 14/2 or 14/3 Romex, tap a source component, tap optional bends, then tap the destination. A newly routed cable has open ends. Single conductors are there for sandbox experiments.
-3. Open the cable and select terminals for its two ends. You can also tap a component, tap a terminal, then attach an available conductor. Multiple ends on a splice terminal share one net.
+3. Tap a component, choose **Wire and splice by hand**, then drag each bare end onto its terminal. Do the same at the other end of the cable. Multiple ends on a splice terminal share one net.
 4. Tap **Guide** for the next suggested connection. Use **Test** to grade the current board. Turn on simulated power, then tap S1 on the wall to operate it. With power off, tapping S1 opens its inspector.
 5. For a worked example, use **Solver**. Specify a controller for each load, generate the proposal, reveal its routes and terminal assignments, and open a powered copy. Switch the copy between Physical wall, Cable routing, Connections and Schematic. Undo on the copy restores the previous wiring. The original remains in Saved projects.
 
@@ -82,7 +82,7 @@ Solver solutions use only 14/2 and 14/3 Romex. Test lists any other wiring as a 
 
 ## Editing and saving
 
-Tap a library part and then a board location, or drag from the library on desktop. Drag a placed part, or choose Move, tap a component and tap its destination. The inspector supports rotation, duplication and removal. Use Settings to rename a project, resize the board or set the grid spacing. Drag empty wall to pan, pinch or scroll to zoom and tap Fit to recenter. Inspect a route to change individual conductors or redraw its bends.
+Tap a library part and then a board location, or drag from the library on desktop. Drag a placed part, or choose Move, tap a component and tap its destination. The inspector supports rotation, duplication and removal. Use Settings to rename a project, resize the board or set the grid spacing. Drag empty wall to pan, pinch or scroll to zoom and tap Fit to recenter. Tap a cable to see which ends are still loose, redraw its bends or change the wires inside it.
 
 Projects autosave in this browser's local storage. Use the menu for named projects, duplication and JSON export/import. Imports receive new identities. Export backups before clearing browser storage or changing browsers, devices or site URLs.
 
@@ -120,7 +120,7 @@ Run `node --test tests/circuit.test.cjs` for deterministic network and persisten
 - **solver.js** constructs supported templates and defines practice assignments. Extend both assignment definitions and validator expectations when introducing a new exam.
 - **xray.js** works out the current in every conductor and draws the X-ray view.
 - **render.js** draws components and orthogonal routes. **schematic.js** derives the terminal diagram from the same conductors.
-- **interaction.js** handles pointer gestures, placement and routing. **app.js** coordinates the interface, project history, previews and tools. **terminals.js** handles terminal-first wiring. **bench.js** is the close-up view with its drag and twist gestures.
+- **interaction.js** handles pointer gestures, placement and routing. **app.js** coordinates the interface, project history, previews and tools. **bench.js** is the close-up view where every wire is landed, with its drag and twist gestures.
 
 ## Recommended next milestones
 
