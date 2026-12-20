@@ -21,7 +21,7 @@ function joinGroup(b,boxId,ref,id){
  e.c[e.k]=id;if(s.cap&&spliceEnds(b,boxId,id).length>CAPS[s.cap].max)s.cap=null;tidyBoxes(b);return s
 }
 function releaseEnd(b,partId,ref){const e=unlocked(b,partId,getEnd(b,partId,ref));e.c[e.k]='';tidyBoxes(b)}
-function attachEnd(b,partId,ref,terminal){if(!TYPES[partOf(b,partId).type].includes(terminal))throw Error('No such terminal.');const e=unlocked(b,partId,getEnd(b,partId,ref));e.c[e.k]=terminal;tidyBoxes(b)}
+function attachEnd(b,partId,ref,terminal){if(!postsOf(partOf(b,partId)).includes(terminal))throw Error('No such terminal.');const e=unlocked(b,partId,getEnd(b,partId,ref));e.c[e.k]=terminal;tidyBoxes(b)}
 function chooseCap(b,boxId,id,cap){
  const s=getSplice(b,boxId,id),n=spliceEnds(b,boxId,id).length;
  if(s.tight)throw Error('This cap is already seated.');

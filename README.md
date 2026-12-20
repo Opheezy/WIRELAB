@@ -42,6 +42,16 @@ Cables are named as on the jacket: 14/2 Romex has black and white, 14/3 adds red
 
 Every device is mounted in its box. Lights and pass-throughs use a steel octagon box. Each switch and receptacle uses a single-gang box. Knockouts line the rim of each box, and a cable enters through a free one with a clamp. Runs keep to their own lanes, go around other boxes and follow any bends you tap. Where two must cross, one is drawn clearly over the other. **Cables** view shows the empty boxes for planning a rough-in. Sharing one 2-, 3- or 4-gang box between devices is not modeled yet.
 
+## How the solver plans power
+
+The solver plans a board the way an electrician would. It brings power from the panel once for each branch circuit, then passes it on from box to box. Only boxes with constant hot, neutral and ground can pass power on: receptacles and lights that are always on, the feed side of a switch, and pass-through boxes. Switched wires and travelers never feed anything else.
+
+It decides in this order: electrical correctness, switch behavior, fewest home runs, shortest cable, then fewest bends and crossings. Box space is respected throughout. The best few plans are laid on the wall and compared, and the winner is tested in every switch position. A plan that fails is rejected.
+
+**Circuits and rules**, inside Circuit solver, holds every assumption: breaker size, voltage, loading, VA per light and receptacle, loads per circuit, box sizes, and whether lights and receptacles may share a circuit. Each load can be given a circuit or a dedicated one. The defaults are practice values. A solution lists the assumptions it used.
+
+A panel can have up to three branch circuits. Open the panel to change the number by hand. Test fails a board that joins two circuits, borrows a neutral from another circuit, or puts a load on the wrong one. All circuits share one main control and trip together.
+
 Solver solutions use only 14/2 and 14/3 Romex. Test lists any other wiring as a note that does not affect the grade.
 
 ## Editing and saving
@@ -63,11 +73,11 @@ Projects autosave in this browser's local storage. Use the menu for named projec
 
 One idealized source has separate line, neutral and equipment-ground reference terminals. A breaker can open manually and latches on a detected line-to-neutral or line-to-ground short. A switch joins or separates its two contact terminals. Conductors and splices form equipotential nets. Lights and duplex receptacles require a line/neutral pair. A reversed pair can energize a load while failing validation. Grounding is checked separately.
 
-The solver runs power to each switch and on through its loads. It handles always-powered loads, groups controlled by one single-pole switch, and groups controlled by two 3-way switches with any 4-way switches between them. It generates terminal-level connections for a new board copy, then grades the result through the same validator as manual wiring. Validation evaluates every combination of up to eight switches and checks each assigned load, loose ends, grounding, polarity and shorts. A test evaluates hypothetical energized operation even when the main control is off. The physical preview uses the actual power and breaker states.
+The solver handles always-powered loads, groups controlled by one single-pole switch, and groups controlled by two 3-way switches with any 4-way switches between them. It generates terminal-level connections for a new board copy, then grades the result through the same validator as manual wiring. Validation evaluates every combination of up to eight switches and checks each assigned load, loose ends, grounding, polarity and shorts. A test evaluates hypothetical energized operation even when the main control is off. The physical preview uses the actual power and breaker states.
 
-Each splice in a junction box is its own net and joins wires only while its cap is seated. The box itself joins nothing, and bonding of a metal box is not modeled. Cap wire counts are practice values, not manufacturer ratings. Romex names set the wires in a cable. Gauge and ampacity are not checked. The solver can route through one junction box. Knockout counts and box fill are not checked.
+Each splice in a junction box is its own net and joins wires only while its cap is seated. The box itself joins nothing, and bonding of a metal box is not modeled. Cap wire counts are practice values, not manufacturer ratings. Romex names set the wires in a cable. Gauge and ampacity are not checked. The solver can route through junction boxes. Box fill is a planning estimate from the board rules, shown in Test as a note. Knockout counts are not checked.
 
-The model excludes current, impedance, voltage drop, series-load behavior, overload timing, arc and ground-fault interrupter behavior, split duplex devices, conduit capacity, terminal capacity, wire sizing and code compliance. The schematic is a terminal connection drawing. Its conductor paths may overlap. Two cables may land on one terminal, where a real device might need a pigtail. Only one source is supported. Fully wired custom splice networks can be tested manually. Custom constraints and free-text blueprint interpretation are outside the solver.
+The model excludes current, impedance, voltage drop, series-load behavior, overload trips, separate breaker trips, multiwire branch circuits, arc and ground-fault interrupter behavior, split duplex devices, conduit capacity, terminal capacity, wire sizing and code compliance. The schematic is a terminal connection drawing. Its conductor paths may overlap. Two cables may land on one terminal, where a real device might need a pigtail. Only one source is supported. Fully wired custom splice networks can be tested manually. Custom constraints and free-text blueprint interpretation are outside the solver.
 
 **Passing a simulated test does not establish installation safety or code compliance. Real installations require inspection and approval by a qualified instructor or professional before energizing.**
 
@@ -89,6 +99,6 @@ Run `node --test tests/circuit.test.cjs` for deterministic network and persisten
 
 1. Test on physical iPhones and Android devices with trade-school students. Refine dense cable selection and add terminal-probe continuity measurements.
 2. Add split receptacles and half-hot wiring, then expand solver templates and instructor assignments.
-3. Add cable grouping constraints, box fill and conductor sizing with instructor review.
+3. Add shared multi-gang boxes, switch loops fed from the light, and more wire sizes with instructor review.
 4. Add offline caching before expanding to blueprint import or AI-assisted explanations.
 

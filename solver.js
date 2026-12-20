@@ -1,43 +1,138 @@
-// Builds a solution from 14/2 and 14/3 Romex only. Power runs to each switch and on through its loads.
+// Plans a board the way an electrician would, using only 14/2 and 14/3 Romex.
+//  1. Loads that share control are kept together, and every unit is given a branch circuit.
+//  2. On each circuit, boxes with constant hot, neutral and ground form one network. Power comes from the panel once
+//     and is passed on from box to box. Switched wires and travelers are separate networks and never feed others.
+//  3. Each network is the shortest tree that respects box space. Home runs cost far more than cable length.
+//  4. The best few plans are laid on the wall and compared on real length, bends and crossings.
+//  5. The winner must pass every switch combination and every board rule, or it is rejected.
+const HOME_RUN=1e5,OVERFULL=1e7;
 function solve(original){
  const b=clone(original),panels=b.parts.filter(p=>p.type==='panel');if(panels.length!==1)throw Error('Place exactly one breaker panel.');
  if(b.parts.some(p=>p.type==='splice'))throw Error('Automatic routing supports boards without custom splices.');
- const src=panels[0],boxes=b.parts.filter(p=>p.type==='jbox'),box=boxes[0];if(boxes.length>1)throw Error('Automatic routing supports one junction box.');
- b.routes=[];for(const p of b.parts)if(p.splices)p.splices=[];b.power=false;b.tripped=false;b.breakerOpen=false;if(box)box.open=false;
- const loads=b.parts.filter(p=>['socket','light'].includes(p.type)),switches=b.parts.filter(isSwitch),jobs=new Map(),used=new Set();
- for(const p of loads)if(!controlIds(b,b.requirements[p.id]))throw Error('Choose a control for '+p.id+'.');
- const ground=['G','G'],onward={Black:['L','L'],White:['N','N'],Green:ground};
- // ends: for each color, the terminal at each end. An empty white is capped in the box later.
- function run(a,z,kind,ends){const r=cable(b,a,z,[],CABLES[kind]);for(const c of r.cores)[c.a,c.z]=ends[c.color];return r}
- // A cable into the junction box. jobs decides which wires share a cap.
- function toBox(id,kind,ends){for(const c of run(id,box.id,kind,Object.fromEntries(Object.entries(ends).map(([k,[t]])=>[k,[t,'']]))).cores){const job=ends[c.color][1];jobs.set(job,[...(jobs.get(job)||[]),c])}}
- // One octagon box takes six cables here. Anything beyond that runs straight from the panel.
- const room=n=>box&&partEnds(b,box.id).filter(e=>e.c.color==='Green').length+n<=CAPS.red.max;
- const feed=(id,hot)=>{const n=isSwitch(partOf(b,id))?'':'N';if(room(1))toBox(id,'14/2',{Black:[hot,'feed'],White:[n,'neutral'],Green:['G','ground']});else run(src.id,id,'14/2',{Black:['L',hot],White:['N',n],Green:ground})};
- // Visits loads nearest first, so each run is short.
- function daisy(from,list,first){let at=partOf(b,from),next=first;for(const rest=[...list];rest.length;){rest.sort((m,n)=>Math.hypot(m.x-at.x,m.y-at.y)-Math.hypot(n.x-at.x,n.y-at.y));const p=rest.shift();if(typeof next==='function')next(p);else run(at.id,p.id,'14/2',next);next=onward;at=p}}
- const group=req=>loads.filter(p=>b.requirements[p.id]===req);
- if(box)toBox(src.id,'14/2',{Black:['L','feed'],White:['N','neutral'],Green:['G','ground']});
- daisy(room(1)?box.id:src.id,group('always'),p=>feed(p.id,'L'));
- for(const s of switches.filter(s=>s.type==='switch')){
-  const mine=group(s.id);used.add(s.id);
-  if(mine.length&&room(2)){toBox(s.id,'14/3',{Black:['A','feed'],Red:['B','switched '+s.id],White:['','neutral'],Green:['G','ground']});daisy(box.id,mine,p=>toBox(p.id,'14/2',{Black:['L','switched '+s.id],White:['N','neutral'],Green:['G','ground']}))}
-  else{feed(s.id,'A');daisy(s.id,mine,{Black:['B','L'],White:['','N'],Green:ground})}
- }
- for(const req of new Set(loads.map(p=>b.requirements[p.id]))){
-  const ids=controlIds(b,req);if(!ids.length||(ids.length===1&&partOf(b,ids[0]).type==='switch'))continue;
-  if(ids.length<2)throw Error('Use two 3-way switches to control a load from two places.');
+ if(rulesOf(b).amps>15)throw Error('14/2 and 14/3 Romex need a breaker of 15 A or less. Change it in Circuits and rules.');
+ b.routes=[];b.power=b.tripped=b.breakerOpen=false;for(const p of b.parts){if(p.splices)p.splices=[];if(p.type==='jbox')p.open=false}
+ const units=powerUnits(b);assignCircuits(b,units);
+ const most=Math.max(panels[0].circuits||1,...units.map(u=>CIRCUITS.indexOf(u.circuit)+1));if(most>1)panels[0].circuits=most;
+ const plans=planOptions(b,units).map(plan=>{const w=buildPlan(b,plan);return {w,score:homeRuns(w).length*HOME_RUN+runScore(w)}}).sort((m,n)=>m.score-n.score);
+ let why;for(const {w} of plans){const test=validate(w),bad=[...test.errors,...test.limits,...checkRules(w,test.circuits)];if(!bad.length){w.id=uid();w.name+=' · solution';return w}why??=bad}
+ throw Error('No wiring plan passed. '+why.join('. ')+'.')
+}
+const homeRuns=b=>b.routes.filter(r=>[r.a,r.z].some(id=>partOf(b,id).type==='panel'));
+// Loads that must stay on one circuit, with the switches that control them.
+function powerUnits(b){
+ const units=[],groups=new Map(),used=new Set();
+ for(const p of b.parts.filter(p=>['socket','light'].includes(p.type))){
+  const ids=controlIds(b,b.requirements[p.id]);if(!ids)throw Error('Choose a control for '+p.id+'.');
+  if(!ids.length){units.push({loads:[p.id],entry:p.id});continue}
+  if(ids.length<2&&partOf(b,ids[0]).type!=='switch')throw Error('Use two 3-way switches to control a load from two places.');
+  const k=[...ids].sort().join('+');if(groups.has(k)){groups.get(k).loads.push(p.id);continue}
   for(const id of ids){if(used.has(id))throw Error(id+' is used by two different groups. Give each group its own switches.');used.add(id)}
-  const ends=ids.filter(id=>partOf(b,id).type==='switch3'),path=[ends[0],...ids.filter(id=>partOf(b,id).type==='switch4'),ends[1]];
-  feed(path[0],'C');
-  for(let i=1;i<path.length;i++){const away=i===1?['T1','T2']:['B1','B2'],into=i===path.length-1?['T1','T2']:['A1','A2'];run(path[i-1],path[i],'14/3',{Black:[away[0],into[0]],Red:[away[1],into[1]],White:['',''],Green:ground})}
-  daisy(path.at(-1),group(req),{Black:['C','L'],White:['','N'],Green:ground})
+  const unit={loads:[p.id],ids};groups.set(k,unit);units.push(unit)
  }
- for(const s of switches)if(!used.has(s.id))feed(s.id,s.type==='switch3'?'C':'A1');
- for(const cores of jobs.values())if(cores.length>1)capTogether(box,cores.map(c=>({c,k:'z'})));
+ for(const s of b.parts.filter(isSwitch))if(!used.has(s.id))units.push({loads:[],entry:s.id});
+ for(const u of units){const picks=new Set(u.loads.map(id=>b.circuits?.[id]).filter(Boolean));
+  if(picks.size>1)throw Error(u.loads.join(', ')+' share a switch, so they need the same circuit.');
+  u.want=[...picks][0];u.parts=[...u.loads,...(u.ids||[]),...(u.loads.length?[]:[u.entry])].map(id=>partOf(b,id));u.va=u.loads.reduce((n,id)=>n+loadVA(b,partOf(b,id)),0)}
+ return units
+}
+// Uses as few circuits as the rules allow, and keeps neighbors together where there is a choice.
+function assignCircuits(b,units){
+ const r=rulesOf(b),most=circuitVA(b),bins=CIRCUITS.map(id=>({id,units:[]})),loads=x=>x.units.flatMap(u=>u.loads);
+ const fits=(x,u)=>{const all=[...loads(x),...u.loads],real=u.loads.length;if(!real)return true;
+  if(x.units.some(v=>v.loads.length&&(v.want==='own'||u.want==='own')))return false;
+  return all.reduce((n,id)=>n+loadVA(b,partOf(b,id)),0)<=most&&(!r.outlets||all.length<=r.outlets)&&(!r.separate||new Set(all.map(id=>partOf(b,id).type)).size<2)};
+ for(const u of units){if(u.va>most)throw Error(u.loads.join(', ')+' share a switch and need '+u.va+' VA. One circuit allows '+most+' VA.');if(!fits({units:[]},u))throw Error(u.loads.join(', ')+' share a switch, but the board rules do not allow them on one circuit.')}
+ const rank=u=>!u.loads.length?3:u.want==='own'?1:u.want?0:2,list=[...units].sort((m,n)=>rank(m)-rank(n)||n.va-m.va);
+ const gap=(x,u)=>Math.min(1e6,...x.units.flatMap(v=>v.parts).flatMap(p=>u.parts.map(q=>Math.abs(p.x-q.x)+Math.abs(p.y-q.y))));
+ let tries=0;
+ const place=(i,allowed)=>{
+  if(i===list.length)return true;if(++tries>60000)return false;const u=list[i],open=bins.filter(x=>x.units.length),fresh=bins.find(x=>!x.units.length);
+  const named=CIRCUITS.includes(u.want);
+  const choices=named?[bins[CIRCUITS.indexOf(u.want)]]:[...open.sort((m,n)=>gap(m,u)-gap(n,u)),...(fresh&&open.length<allowed?[fresh]:[])];
+  for(const x of choices)if(fits(x,u)&&(x.units.length||open.length<allowed)){x.units.push(u);if(place(i+1,allowed))return true;x.units.pop()}
+  return false};
+ for(let n=1;n<=bins.length;n++){tries=0;if(place(0,n)){for(const x of bins)for(const u of x.units)u.circuit=x.id;return}}
+ throw Error('This board needs more than '+bins.length+' circuits under its rules. Review Circuits and rules.')
+}
+const apart=(p,q,turn=30)=>{const x=Math.abs(p.x-q.x),y=Math.abs(p.y-q.y);return x+y+(x>15&&y>15?turn:0)};
+// Shortest order through the 4-way switches, between fixed 3-way ends.
+function switchPath(b,ids){
+ const of=t=>ids.filter(id=>partOf(b,id).type===t),ends=of('switch3'),mid=of('switch4');if(ids.length===1)return ids;
+ let best=null;const step=(path,left,cost)=>{if(best&&cost>=best.cost)return;if(!left.length){cost+=apart(partOf(b,path.at(-1)),partOf(b,ends[1]));if(!best||cost<best.cost)best={cost,path:[...path,ends[1]]};return}
+  const here=partOf(b,path.at(-1));for(const id of [...left].sort((m,n)=>apart(here,partOf(b,m))-apart(here,partOf(b,n))))step([...path,id],left.filter(x=>x!==id),cost+apart(here,partOf(b,id)))};
+ step([ends[0]],mid,0);return best.path
+}
+// One candidate: a tree for every constant-power network and every switched network.
+function growTrees(b,units,paths,boxes,turn){
+ const src=b.parts.find(p=>p.type==='panel'),at=id=>partOf(b,id),trees=[],fixed={},deg={},loop=b.exercise==='junction-box'?b.parts.find(p=>p.type==='jbox'):null;
+ const runThrough=id=>{const f=fixed[id]??={wires:0,grounds:0};f.wires+=3;f.grounds++};
+ let cost=0;
+ for(const c of CIRCUITS){const mine=units.filter(u=>u.circuit===c);if(mine.length)trees.push({id:c,circuit:c,root:src.id,nodes:mine.flatMap((u,i)=>u.ids?(loop&&u.ids.length===1?[]:[paths.get(u)[0]]):[u.entry])})}
+ for(const u of units)if(u.ids){const path=paths.get(u),viaBox=loop&&path.length===1;
+  for(let i=1;i<path.length;i++){runThrough(path[i-1]);runThrough(path[i]);cost+=1.3*apart(at(path[i-1]),at(path[i]))}
+  if(viaBox){runThrough(path[0]);runThrough(loop.id);const t=trees.find(t=>t.circuit===u.circuit);if(!t.nodes.includes(loop.id))t.nodes.push(loop.id)}
+  trees.push({id:path[0]+' switched',unit:u,path,loop:viaBox?loop.id:'',root:viaBox?loop.id:path.at(-1),nodes:[...u.loads]})}
+ for(const [id,tree] of boxes)trees.find(t=>t.id===tree).nodes.push(id);
+ const over=(id,d=deg[id]||0)=>{const p=at(id),f=fixed[id]||{wires:0,grounds:0};return p===src?0:OVERFULL*(Math.max(0,boxSpace(p,f.wires+2*d,f.grounds+d)-boxLimit(b,p)-1e-9)+Math.max(0,f.grounds+d-CAPS.red.max))};
+ const span=(u,v)=>apart(at(u),at(v),turn)+(u===src.id||v===src.id?HOME_RUN:0);
+ for(const t of trees){t.edges=[];const inside=[t.root],left=new Set(t.nodes);
+  while(left.size){let best=null;for(const u of inside)for(const v of left){const w=span(u,v);if(!best||w<best.w)best={u,v,w}}left.delete(best.v);inside.push(best.v);t.edges.push([best.u,best.v]);for(const id of [best.u,best.v])deg[id]=(deg[id]||0)+1}}
+ // Swap one cable at a time for a better one, which also moves cables out of boxes that are too full.
+ const route=(t,u,v)=>{const from=new Map([[u,null]]),line=[u];for(const x of line){if(x===v)break;for(const e of t.edges){const y=e[0]===x?e[1]:e[1]===x?e[0]:null;if(y&&!from.has(y)){from.set(y,[x,e]);line.push(y)}}}const es=[];for(let x=v;from.get(x);x=from.get(x)[0])es.push(from.get(x)[1]);return es};
+ for(let moved=true,n=0;moved&&n<400;n++){moved=false;let best=null;
+  for(const t of trees){const ids=[t.root,...t.nodes];
+   for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){const u=ids[i],v=ids[j],ring=route(t,u,v);if(ring.length<2)continue;
+    for(const e of ring){const change={};for(const id of [u,v])change[id]=(change[id]||0)+1;for(const id of e)change[id]=(change[id]||0)-1;
+     let d=span(u,v)-span(...e);for(const [id,k] of Object.entries(change))if(k)d+=over(id,(deg[id]||0)+k)-over(id);
+     if(d<-1e-6&&(!best||d<best.d))best={d,t,e,u,v}}}}
+  if(best){const {t,e,u,v}=best;t.edges.splice(t.edges.indexOf(e),1,[u,v]);deg[u]++;deg[v]++;deg[e[0]]--;deg[e[1]]--;moved=true}}
+ for(const t of trees)for(const [u,v] of t.edges)cost+=apart(at(u),at(v))+(u===src.id||v===src.id?HOME_RUN:0);
+ for(const id of Object.keys({...deg,...fixed}))cost+=over(id);
+ return {trees,cost}
+}
+function planOptions(b,units){
+ const multi=units.filter(u=>u.ids?.length>1),base=new Map(units.filter(u=>u.ids).map(u=>[u,switchPath(b,u.ids)])),found=new Map();
+ const flipped=bits=>new Map([...base].map(([u,p])=>[u,bits.has(u)?[...p].reverse():p]));
+ // A pass-through box joins a network only where it saves a home run, space or cable.
+ const grow=(bits,turn)=>{const paths=flipped(bits),boxes=[];let best=growTrees(b,units,paths,boxes,turn);
+  for(const box of b.exercise==='junction-box'?[]:b.parts.filter(p=>p.type==='jbox')){let add=null;for(const t of best.trees){const next=growTrees(b,units,paths,[...boxes,[box.id,t.id]],turn);if(next.cost<(add?.next.cost??best.cost-10))add={next,t}}if(add){boxes.push([box.id,add.t.id]);best=add.next}}
+  return best};
+ const keep=p=>found.set(JSON.stringify(p.trees.map(t=>[t.path,t.edges.map(e=>[...e].sort().join()).sort()])),p);
+ for(const turn of [10,30,90]){
+  if(multi.length<=3)for(let n=0;n<2**multi.length;n++)keep(grow(new Set(multi.filter((u,i)=>n>>i&1)),turn));
+  else{let bits=new Set(),best=grow(bits,turn);for(const u of multi){const next=new Set([...bits,u]),p=grow(next,turn);if(p.cost<best.cost){best=p;bits=next}}keep(best)}}
+ const all=[...found.values()].sort((m,n)=>m.cost-n.cost);return all.filter(p=>p.cost<=all[0].cost%HOME_RUN*.25+all[0].cost).slice(0,4)
+}
+// Turns a plan into cables with every conductor landed.
+function buildPlan(original,{trees}){
+ const b=clone(original),joins=new Map(),at=id=>partOf(b,id),src=b.parts.find(p=>p.type==='panel');
+ // Where a wire lands. Inside a pass-through box it joins the other wires of its net.
+ const hot=(p,circuit)=>({panel:HOTS[CIRCUITS.indexOf(circuit)],light:'L',socket:'L',switch:'A',switch3:'C',switch4:'A1'})[p.type],white=p=>isSwitch(p)?'':'N';
+ function run(u,v,kind,wires){
+  if(b.exercise==='junction-box'&&at(u).type==='jbox')return run(v,u,kind,Object.fromEntries(Object.entries(wires).map(([c,[x,y,net]])=>[c,[y,x,net]])));
+  const r=cable(b,u,v,[],CABLES[kind]);wires={White:[white(at(u)),white(at(v)),'neutral'],Green:['G','G','ground'],...wires};
+  for(const c of r.cores){const [x,y,net]=wires[c.color];for(const [k,id,t] of [['a',u,x],['z',v,y]])if(at(id).type==='jbox'){const nets=joins.get(id)||new Map();joins.set(id,nets);nets.set(net,[...(nets.get(net)||[]),{c,k}])}else c[k]=t}
+ }
+ const walk=(t,visit)=>{const seen=new Set([t.root]),line=[t.root];for(const u of line)for(const v of t.edges.map(([x,y])=>x===u?y:y===u?x:null).filter(v=>v&&!seen.has(v)).sort((m,n)=>apart(at(u),at(m))-apart(at(u),at(n)))){seen.add(v);line.push(v);visit(u,v)}};
+ for(const t of trees.filter(t=>t.circuit))walk(t,(u,v)=>run(u,v,'14/2',{Black:[hot(at(u),t.circuit),hot(at(v),t.circuit),'feed']}));
+ for(const t of trees.filter(t=>t.unit)){
+  const {path}=t,net='switched '+path.at(-1),give=p=>isSwitch(p)?(p.type==='switch'?'B':'C'):'L';
+  if(t.loop)run(path[0],t.loop,'14/3',{Black:['A','','feed'],Red:['B','',net]});
+  for(let i=1;i<path.length;i++){const away=i===1?['T1','T2']:['B1','B2'],into=i===path.length-1?['T1','T2']:['A1','A2'];run(path[i-1],path[i],'14/3',{Black:[away[0],into[0]],Red:[away[1],into[1]]})}
+  walk(t,(u,v)=>run(u,v,'14/2',{Black:[give(at(u)),give(at(v)),net]}))
+ }
+ for(const [id,nets] of joins)for(const ends of nets.values())capTogether(at(id),ends);
  // Switches have no neutral terminal. Whites passing through are capped together, and a single one is capped off.
- for(const s of switches){const whites=partEnds(b,s.id).filter(e=>e.c.color==='White');if(whites.length)capTogether(s,whites)}
- const test=validate(b);if(!test.pass)throw Error([...test.errors,...test.limits].join('\n'));b.id=uid();b.name+=' · solution';return b
+ for(const s of b.parts.filter(isSwitch)){const whites=partEnds(b,s.id).filter(e=>e.c.color==='White');if(whites.length)capTogether(s,whites)}
+ return b
+}
+// How a plan looks on the wall: cable length, plus a charge for each bend and crossing.
+function runScore(b){
+ if(typeof cableRuns!=='function')return b.routes.reduce((n,r)=>n+apart(partOf(b,r.a),partOf(b,r.z)),0);
+ const runs=[...cableRuns(b).values()].map(r=>r.points),parts=runs.map(p=>p.slice(1).map((z,i)=>[p[i],z]));let score=0;
+ runs.forEach((p,i)=>{score+=parts[i].reduce((n,[a,z])=>n+Math.abs(a[0]-z[0])+Math.abs(a[1]-z[1]),0)+25*(p.length-2);
+  for(const other of parts.slice(i+1))for(const [a,z] of parts[i])for(const [c,d] of other){const flat=a[1]===z[1];if(flat===(c[1]===d[1]))continue;const [h,v]=flat?[[a,z],[c,d]]:[[c,d],[a,z]],x=v[0][0],y=h[0][1];if((h[0][0]-x)*(h[1][0]-x)<0&&(v[0][1]-y)*(v[1][1]-y)<0)score+=60}});
+ return score
 }
 function capTogether(p,ends){
  const cap=Object.keys(CAPS).find(k=>CAPS[k].max>=ends.length);if(!cap)throw Error(p.id+' would need '+ends.length+' wires under one cap. The largest holds '+CAPS.red.max+'.');

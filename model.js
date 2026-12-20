@@ -9,7 +9,15 @@ const CABLES={'14/2':['Black','White','Green'],'14/3':['Black','Red','White','Gr
 function cableKind(r){const have=r.cores.map(c=>c.color).sort().join();const kind=Object.keys(CABLES).find(k=>[...CABLES[k]].sort().join()===have);return kind||(r.cores.length===1?r.cores[0].color.toLowerCase():r.cores.length+' wires')}
 const TERMINAL_LABELS={switch3:{C:'Common',T1:'Trav 1',T2:'Trav 2',G:'Ground'},switch4:{A1:'In A1',A2:'In A2',B1:'Out B1',B2:'Out B2',G:'Ground'}};
 const TERMINAL_HELP={L:'line',N:'neutral',G:'ground',A:'contact A',B:'contact B',J:'joins all'};
-const terminalLabel=(type,t)=>TERMINAL_LABELS[type]?.[t]||t+' · '+TERMINAL_HELP[t];
+// Takes a part, or just its type. A panel with several circuits names each breaker's hot terminal.
+const terminalLabel=(p,t)=>p?.circuits>1?(HOTS.includes(t)?'C'+(HOTS.indexOf(t)+1)+' hot':{N:'Neutral',G:'Ground'}[t]):TERMINAL_LABELS[p?.type||p]?.[t]||t+' · '+TERMINAL_HELP[t];
+// A panel has one hot terminal per branch circuit, and one neutral bar and one ground bar for all of them.
+const HOTS=['L','L2','L3'],CIRCUITS=['C1','C2','C3'];
+const hotsOf=p=>HOTS.slice(0,p.circuits||1);
+const postsOf=p=>p.type==='panel'?[...hotsOf(p),'N','G']:TYPES[p.type];
+// Practice assumptions for planning a board. An instructor can change every one of them. 0 outlets means no limit.
+const RULES={amps:15,volts:120,percent:80,lightVA:100,socketVA:180,outlets:0,gangBox:18,octagonBox:21.5,separate:false};
+const rulesOf=b=>({...RULES,...b.rules});
 const isSwitch=p=>['switch','switch3','switch4'].includes(p?.type);
 // Which terminals a switch joins in each position. A 3-way moves its common between travelers.
 // A 4-way passes the travelers straight through or crosses them.
@@ -38,7 +46,7 @@ const key=(id,t)=>id+'.'+t;
 const partOf=(b,id)=>b.parts.find(p=>p.id===id);
 function newCore(r,color){let i=1;while(r.cores.some(c=>c.id==='c'+i))i++;let c={id:'c'+i,color,a:'',z:''};r.cores.push(c);return c}
 function cable(b,a,z,bends=[],colors=CABLES['14/2']){let r={id:uid(),a,z,bends,cores:[]};colors.forEach(color=>newCore(r,color));b.routes.push(r);return r}
-function removePart(b,id){b.parts=b.parts.filter(p=>p.id!==id);b.routes=b.routes.filter(r=>r.a!==id&&r.z!==id);delete b.requirements[id];for(const k in b.requirements)if(String(b.requirements[k]).split('+').includes(id))delete b.requirements[k];tidyBoxes(b)}
+function removePart(b,id){b.parts=b.parts.filter(p=>p.id!==id);b.routes=b.routes.filter(r=>r.a!==id&&r.z!==id);delete b.requirements[id];if(b.circuits)delete b.circuits[id];for(const k in b.requirements)if(String(b.requirements[k]).split('+').includes(id))delete b.requirements[k];tidyBoxes(b)}
 // Every conductor end that arrives at a part. `ref` is stable across edits, moves, saves and reloads.
 function partEnds(b,id){const out=[];for(const r of b.routes)for(const k of ['a','z'])if(r[k]===id)for(const c of r.cores)out.push({ref:r.id+':'+c.id+':'+k,r,c,k,other:r[k==='a'?'z':'a'],otherAt:c[k==='a'?'z':'a']});return out}
 // The electrical node a conductor end is committed to, or '' while it is loose or only gathered.
@@ -46,12 +54,12 @@ function partEnds(b,id){const out=[];for(const r of b.routes)for(const k of ['a'
 function committed(b,r,c,k){
  if(!c[k])return '';
  const p=partOf(b,r[k]);
- if(!p||TYPES[p.type].includes(c[k]))return key(r[k],c[k]);
+ if(!p||postsOf(p).includes(c[k]))return key(r[k],c[k]);
  const s=splicesOf(p).find(s=>s.id===c[k]);return s?.tight?key(p.id,s.id):''
 }
 // Any device has room for capped splices beside its terminals. A junction box has only splices.
 const splicesOf=p=>p?.splices||[];
-const terminalsOf=p=>[...TYPES[p.type],...splicesOf(p).map(s=>s.id)];
+const terminalsOf=p=>[...postsOf(p),...splicesOf(p).map(s=>s.id)];
 // Drops groups that deleted cables or released ends have emptied. An uncapped group needs two ends.
 function tidyBoxes(b){for(const p of b.parts)if(p.splices){const ends=partEnds(b,p.id);p.splices=p.splices.filter(s=>{const m=ends.filter(e=>e.c[e.k]===s.id);if(m.length>=(s.tight?1:2))return true;m.forEach(e=>e.c[e.k]='');return false})}}
 // v1 -> v2: conductors gain stable IDs and junction boxes become available. Wiring is unchanged.
@@ -62,8 +70,10 @@ function migrate(b){
  b.version=VERSION;return b
 }
 function checkFile(b){migrate(b);if(b?.version!==VERSION||typeof b.id!=='string'||typeof b.name!=='string'||!Array.isArray(b.parts)||!Array.isArray(b.routes)||!b.requirements||typeof b.requirements!=='object'||![b.width,b.height,b.grid].every(n=>Number.isFinite(n)&&n>=0)||b.width<200||b.height<200)throw Error('Invalid project format');
- let ids=new Set();for(const p of b.parts){if(!Object.hasOwn(TYPES,p.type)||!/^\w+$/.test(p.id)||ids.has(p.id)||![p.x,p.y,p.angle].every(Number.isFinite))throw Error('Invalid component');ids.add(p.id);
+ let ids=new Set();for(const p of b.parts){if(!Object.hasOwn(TYPES,p.type)||!/^\w+$/.test(p.id)||ids.has(p.id)||![p.x,p.y,p.angle].every(Number.isFinite))throw Error('Invalid component');ids.add(p.id);if(p.circuits!==undefined&&(p.type!=='panel'||![1,2,3].includes(p.circuits)))throw Error('Invalid panel');
   if(p.type==='jbox'||p.splices!==undefined){const seen=new Set(),slots=new Set();if((p.type==='jbox'&&typeof p.open!=='boolean')||p.type==='splice'||!Array.isArray(p.splices)||!p.splices.every(s=>{const ok=s&&/^W\d+$/.test(s.id)&&!seen.has(s.id)&&Number.isInteger(s.slot)&&s.slot>=0&&s.slot<100&&!slots.has(s.slot)&&(s.cap===null||Object.hasOwn(CAPS,s.cap))&&typeof s.tight==='boolean'&&(!s.tight||s.cap)&&(s.spare===undefined||(s.spare===true&&s.tight));seen.add(s?.id);slots.add(s?.slot);return ok}))throw Error('Invalid splices on '+p.id)}}
+ if(b.rules!==undefined&&(!b.rules||typeof b.rules!=='object'||!Object.entries(b.rules).every(([k,v])=>Object.hasOwn(RULES,k)&&typeof v===typeof RULES[k]&&(typeof v==='boolean'||(Number.isFinite(v)&&v>=0)))))throw Error('Invalid board rules');
+ if(b.circuits!==undefined&&(!b.circuits||typeof b.circuits!=='object'||!Object.entries(b.circuits).every(([k,v])=>ids.has(k)&&[...CIRCUITS,'own'].includes(v))))throw Error('Invalid circuit choice');
  const routes=new Set();
  for(const r of b.routes){const cores=new Set();if(typeof r.id!=='string'||!r.id||routes.has(r.id)||!ids.has(r.a)||!ids.has(r.z)||!Array.isArray(r.bends)||!r.bends.every(v=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite))||!Array.isArray(r.cores)||!r.cores.every(c=>{const ok=typeof c.id==='string'&&c.id&&!cores.has(c.id)&&['Black','White','Green','Red'].includes(c.color)&&['a','z'].every(k=>c[k]===''||terminalsOf(partOf(b,r[k])).includes(c[k]));cores.add(c.id);return ok}))throw Error('Invalid cable');routes.add(r.id)}
  for(const p of b.parts)for(const s of splicesOf(p)){const n=partEnds(b,p.id).filter(e=>e.c[e.k]===s.id).length;if(n<(s.tight?1:2)||(s.spare&&n!==1)||(s.cap&&n>CAPS[s.cap].max))throw Error('Invalid splice')}

@@ -190,6 +190,16 @@ try{
  assert.equal(await js('b.routes.every(r=>cableKind(r) in CABLES)&&validate(b).pass'),true);
  for(const v of ['Physical wall','Cable routing','Connections'])  {await js('$("view").value="'+v+'";draw()');await shot('box-phone-'+v.split(' ')[0])}
  await size(1280,800);for(const v of ['Connections','Cable routing','Physical wall']){await js('$("view").value="'+v+'";draw()');await shot('box-wide-'+v.split(' ')[0])}
+ // The training board from the request, solved through the menus, then split into two circuits.
+ const trainer=`(()=>{const n=board('Trainer',false);const G='S1+S2+S3+S4';for(const [t,x,y,q] of [['panel',870,140],['light',150,60,G],['light',310,70,G],['light',470,80,G],['light',210,180,'S5'],['light',340,190,'S5'],['socket',340,320,'always'],['socket',180,330,'always'],['switch3',160,530],['switch3',500,530],['switch4',340,530],['switch4',500,310],['switch',80,320]]){const p=add(n,t,x,y);if(q)n.requirements[p.id]=q}activate(n)})()`;
+ await js(trainer);await size(390,844);await tap(await spot('$("menu")'));await button('Circuit solver');await button('Generate solution');await settled();assert.match(await js('body.textContent'),/1 home run instead of 3: P1 → R1/);await shot('plan-preview');await js('[...body.querySelectorAll("button")].find(n=>n.textContent.startsWith("Change these")).scrollIntoView({block:"center"})');await shot('plan-assumptions');
+ await button('Open powered');await size(1280,800);await js('draw()');await wait(4600);await shot('plan-one-circuit');
+ await size(390,844);await js(trainer);await js('requirements()');await button('Circuits and rules');await shot('plan-rules');
+ assert.ok(await js('body.scrollWidth<=body.clientWidth'));await js('(()=>{const s=[...body.querySelectorAll("select")][0];s.value="yes";s.onchange()})()');await button('Save rules');await button('Generate solution');assert.match(await js('body.textContent'),/2 home runs/);await button('Open powered');
+ await js('openBench("P1")');await wait(400);await shot('plan-panel-two');assert.deepEqual(await js('view.p.circuits'),2);await js('closeBench()');await size(1280,800);await js('draw()');await shot('plan-two-circuits');
+ // Wires land on the second breaker by touch.
+ await size(390,844);await js('(()=>{const n=board("Two",false);n.width=460;n.height=600;add(n,"panel",80,200).circuits=3;add(n,"light",380,200);cable(n,"P1","L1");activate(n);openBench("P1")})()');await wait(400);
+ await drag(await end('L1','Black'),await toClient('view.spots.L2'));assert.equal(await js('b.routes[0].cores[0].a'),'L2');await shot('plan-panel-three');await js('closeBench()');
  await size(390,844);await js('activate(assignment("Guided practice","single-pole"))');assert.match(await js('$("coach").textContent'),/14\/2 Romex from P1 to S1/);await js('activate(Object.assign(solve(b),{exercise:"single-pole"}))');await shot('box-first');await js('openBench("L1")');await shot('box-bench-light');await js('closeBench()');
 
  // 12. A v1 project left in storage by the prototype opens and upgrades.

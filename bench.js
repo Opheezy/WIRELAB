@@ -53,7 +53,7 @@ function layout(){
  for(let i=0;i<8;i++)for(const a of list)for(const z of list){if(a===z)continue;let dx=z.x-a.x,dy=z.y-a.y,d=Math.hypot(dx,dy)||1;if(d>=44)continue;const s=(44-d)/2/d;a.x-=dx*s;a.y-=dy*s;z.x+=dx*s;z.y+=dy*s}
  for(const h of list){h.x=Math.max(T+34,Math.min(W-T-34,h.x));h.y=Math.max(T+34,Math.min(H-T-40,h.y))}
  // Device terminals sit in a row clear of the cables, which leaves the middle open for splices.
- const spots={},all=TYPES[p.type],low=sides.top.length&&!sides.bottom.length,gap=Math.min(124,(W-2*T-20)/Math.max(1,all.length));
+ const spots={},all=postsOf(p),low=sides.top.length&&!sides.bottom.length,gap=Math.min(124,(W-2*T-20)/Math.max(1,all.length));
  const rowY=low?H-T-44:T+(sides.top.length?150:62);
  all.forEach((t,i)=>spots[t]={x:W/2+(i-(all.length-1)/2)*gap,y:rowY,w:Math.min(92,gap-8)});
  {
@@ -93,7 +93,7 @@ function spliceArt(s){
 }
 function terminalArt(t){
  const {x,y,w}=view.spots[t];
- return `<g class="terminal" data-terminal="${t}" transform="translate(${x},${y})" role="button" tabindex="0" aria-label="Terminal ${terminalLabel(view.p.type,t)}"><rect class="hit" x="${-w/2-3}" y="-42" width="${w+6}" height="80"/><rect x="${-w/2}" y="-21" width="${w}" height="42" rx="8" class="plate"/><circle r="14" fill="${t==='G'?'#3f8f61':t==='N'?'#c3c8c6':['C','A1','A2'].includes(t)&&view.p.type!=='switch'?'#4a5052':'#c99a4b'}" stroke="#262d2e" stroke-width="2"/><path d="M-8 4L8 -4" stroke="#262d2e" stroke-width="3"/>${tagText(0,view.low?33:-32,terminalLabel(view.p.type,t))}</g>`
+ return `<g class="terminal" data-terminal="${t}" transform="translate(${x},${y})" role="button" tabindex="0" aria-label="Terminal ${terminalLabel(view.p,t)}"><rect class="hit" x="${-w/2-3}" y="-42" width="${w+6}" height="80"/><rect x="${-w/2}" y="-21" width="${w}" height="42" rx="8" class="plate"/><circle r="14" fill="${t==='G'?'#3f8f61':t==='N'?'#c3c8c6':['C','A1','A2'].includes(t)&&view.p.type!=='switch'?'#4a5052':'#c99a4b'}" stroke="#262d2e" stroke-width="2"/><path d="M-8 4L8 -4" stroke="#262d2e" stroke-width="3"/>${tagText(0,view.low?33:-32,terminalLabel(view.p,t))}</g>`
 }
 function renderBench(){
  if(!bench.open)return;
@@ -114,7 +114,7 @@ function renderBench(){
  const wires=[...view.ends].sort((m,n)=>!m.c[m.k]-!n.c[n.k]).map(wireArt).join('');
  const tags=view.ends.filter(e=>!e.c[e.k]).map(e=>'<g data-tag="'+esc(e.ref)+'">'+tagText(view.homes[e.ref].x,view.homes[e.ref].y+25,cableName(e)+' '+({Black:'Blk',White:'Wht',Green:'Grn',Red:'Red'})[e.c.color])+'</g>').join('');
  const face=splicesOf(p).map(spliceArt).join('');
- const back=p.type==='jbox'?'':TYPES[p.type].map(terminalArt).join('');
+ const back=p.type==='jbox'?'':postsOf(p).map(terminalArt).join('');
  // The same box as on the wall: clipped corners for an octagon, and a ring for each unused knockout.
  const cut=enclosureOf(p.type)==='octagon'?38:6,shell='M'+(T+cut)+' '+T+'H'+(W-T-cut)+'L'+(W-T)+' '+(T+cut)+'V'+(H-T-cut)+'L'+(W-T-cut)+' '+(H-T)+'H'+(T+cut)+'L'+T+' '+(H-T-cut)+'V'+(T+cut)+'Z';
  const spare=p.type==='splice'?[]:[-30,30].flatMap(n=>[['top',W/2+n,T+13],['bottom',W/2+n,H-T-13],['left',T+13,H/2+n],['right',W-T-13,H/2+n]]).filter(([s])=>!view.cables.some(c=>c.side===s)&&!(s==='bottom'&&view.low));
@@ -160,7 +160,7 @@ function connect(ref,target){
  const e=getEnd(b,benchId,ref),what=e.c.color+' from '+cableName(e);
  let group;const ok=attempt(()=>{if(target.end)group=gatherEnds(b,benchId,ref,target.end).id;else if(target.splice)group=joinGroup(b,benchId,ref,target.splice).id;else attachEnd(b,benchId,ref,target.terminal)});
  if(!ok)return;
- buzz(12);pick=group?'s:'+group:null;renderBench();say(group?what+' is in '+group+'. '+(getSplice(b,benchId,group).cap?'Twist its cap to finish.':'Add more, or choose a cap.'):what+' is on '+terminalLabel(view.p.type,target.terminal)+'.')
+ buzz(12);pick=group?'s:'+group:null;renderBench();say(group?what+' is in '+group+'. '+(getSplice(b,benchId,group).cap?'Twist its cap to finish.':'Add more, or choose a cap.'):what+' is on '+terminalLabel(view.p,target.terminal)+'.')
 }
 function tapEnd(ref){
  const e=view.ends.find(e=>e.ref===ref),at=e.c[e.k],held=pick?.startsWith('e:')?pick.slice(2):'';
@@ -184,7 +184,7 @@ function turnCap(id){
 // --- Dragging
 const local=e=>{const p=stage.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(stage.getScreenCTM().inverse())};
 function targets(ref){
- const posts=TYPES[view.p.type].map(terminal=>({...view.spots[terminal],terminal,label:terminalLabel(view.p.type,terminal)}));
+ const posts=postsOf(view.p).map(terminal=>({...view.spots[terminal],terminal,label:terminalLabel(view.p,terminal)}));
  if(!canSplice())return posts;
  return [...posts,...splicesOf(view.p).map(s=>({...view.spots[s.id],splice:s.id,blocked:s.tight,label:s.tight?s.id+' is capped':s.id})),
   ...view.ends.filter(e=>!e.c[e.k]&&e.ref!==ref).map(e=>({...view.homes[e.ref],end:e.ref,label:e.c.color+' '+cableName(e)}))]

@@ -42,3 +42,4 @@ label,.row,.pic{display:flex;align-items:center;justify-content:space-between;ga
 @media(max-width:345px){#dial{width:92px;height:92px}.twistrow{gap:10px}.twistside button{padding:6px;font-size:13px}.twistside .row{flex-wrap:nowrap;gap:6px}.capbtn{padding:4px;gap:3px;font-size:12px}.benchhead button{padding:6px 8px}.benchhead b{font-size:13px}}
 .warn{padding:10px 14px;border-radius:12px;background:#7c2f22;color:#fff!important}
 .knockout{fill:#3d474a;stroke:#7e8a8a;stroke-width:2}
+#body label{gap:12px}#body input[type=number]{width:96px}
