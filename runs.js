@@ -2,8 +2,9 @@
 // knockout, keeps its own lane, goes around other boxes and passes through any bends the student tapped.
 // Runs are derived from the layout. They are never saved and never affect connections.
 const ENCLOSURES={
- octagon:{w:44,h:44,tb:[-10,10],lr:[-10,10]},
- gang:{w:34,h:50,tb:[-10,10],lr:[-10,10]},
+ // Shop boxes: a light box has one knockout per side. A device box has one top and bottom and three per side.
+ octagon:{w:44,h:44,tb:[0],lr:[0]},
+ gang:{w:34,h:50,tb:[0],lr:[-30,0,30]},
  panel:{w:46,h:72,tb:[-30,-10,10,30],lr:[-50,-30,-10,10,30,50]},
  disconnect:{w:38,h:54,tb:[-10,10],lr:[-10,10]},
  connector:{w:22,h:14,tb:[0],lr:[0]}};
