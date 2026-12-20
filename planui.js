@@ -34,6 +34,7 @@ function requirements(stay){
  listRow('Circuits and rules',circuitVA(b)+' VA per circuit, box space and circuit choices',ICON.gear,circuitRules);
  el('p',b.routes.length?'The solver keeps the cables you have and shows every change before anything moves.':'The solver uses 14/2 and 14/3 Romex. It brings power from the panel once per circuit, then shares it between boxes that have constant hot and neutral.');
  btn('Generate solution',generate,body,'gold');
+ btn('Optimize for shop',optimizeShop);
  if(b.routes.length)btn('Start over with a fresh layout',()=>{preview=solve(b);showPreview(1)});
  [body.scrollTop,sheet.scrollTop]=at
 }
@@ -100,4 +101,54 @@ function planPicture(old,p){
  const marks=w.routes.filter(r=>gone.has(r.id)||fresh.has(r.id)).map(r=>{const pts=runs.get(r.id).points;return `<path d="${runPath(pts)}" class="${gone.has(r.id)?'gone':'new'}"/>`}).join('');
  const shown=clone(w);shown.routes=w.routes.filter(r=>!gone.has(r.id));
  return `<svg viewBox="0 0 ${w.width} ${w.height}" role="img" aria-label="${p.added.length} new cables, ${p.removed.length} removed, ${p.swaps.length} devices swapped"><g>${renderWall(shown,'Physical wall','')}</g><g class="planmarks">${marks}${p.moved.map(m=>ring(m.id,'land')).join('')}${p.swaps.map(s=>ring(s.id,'swap')).join('')}</g></svg>`
+}
+// Carl's shop rules: no run passes beside a box it could go through, no cables cross or lie on each other,
+// and one cable per knockout. The shop plan keeps every connection and reroutes the cables to keep those rules.
+let shopRun=0;
+function optimizeShop(){
+ if(!b.parts.some(p=>p.type==='panel'))return tell('Add a panel first. The shop plan starts at the panel.');
+ dialog('Checking for Carl\'s shop');el('p','Trying runs through nearby boxes, one cable per knockout, with no crossings… A big wall can take a few seconds.').setAttribute('role','status');
+ const run=++shopRun;setTimeout(()=>{if(run!==shopRun||!sheet.open||$('title').textContent!=='Checking for Carl\'s shop')return;try{showShop(shopWork(b))}catch(e){sheet.close();tell(e.message)}},60)
+}
+// The shop plan lined up with the wall, so the same cables keep their names, and what changes is listed.
+function shopWork(b){
+ const old=clone(b),r=shopPlan(old),w=r.w,was=new Map(w.routes.map(x=>[x,{a:x.a,bends:x.bends,ka:x.ka,kz:x.kz}]));
+ if(!r.same&&old.routes.length)reconcile(old,w);
+ // Reconcile keeps old bends for a matched cable; the shop path is the point, so it goes back on, turned if the cable was.
+ for(const x of w.routes){const s=was.get(x);if(!s||r.same)continue;const turn=s.a!==x.a;x.bends=turn?[...s.bends].reverse():s.bends;const [ka,kz]=turn?[s.kz,s.ka]:[s.ka,s.kz];for(const [k,v] of [['ka',ka],['kz',kz]])if(v)x[k]=v;else delete x[k];x.lock=true}
+ const d=compareWalls(old,w),key=x=>JSON.stringify([x.a,x.z,x.bends,x.ka,x.kz]),before=new Map(old.routes.map(x=>[x.id,key(x)]));
+ const rerouted=r.same?[]:d.kept.filter(x=>before.get(x.id)!==key(x));
+ return {old,shop:r,plan:{w,drops:[],test:validate(w),...d,rerouted},now:old.routes.length?shopCheck(old):[]}
+}
+function showShop(r){
+ const {shop,plan:p,now}=r,w=p.w,left=shop.problems,caps=q=>q.parts.reduce((n,x)=>n+splicesOf(x).filter(s=>!s.spare).length,0);
+ const capped=w.parts.filter(x=>splicesOf(x).some(s=>!s.spare)).length;
+ dialog('Carl\'s shop');
+ el('strong',shop.same?(left.length?'No better layout found':'✓ Your runs already follow Carl\'s shop rules'):left.length?'Closest plan: '+some(left.length,'rule')+' still broken':'✓ Follows Carl\'s shop rules',body,'verdict '+(left.length?'amber':'good'));
+ el('p','Shop rules: a cable never runs past a box it could go through, cables never cross or lie on each other, and each knockout takes one cable.');
+ if(now.length&&!shop.same)el('p','Your runs now break '+some(now.length,'rule')+'. This plan '+(left.length?'brings that down to '+inWords(left.length)+'.':'keeps them all.'));
+ if(shop.same&&left.length)el('p','Every plan tried broke more rules than your runs do now, so your wall stays as it is. Here is what stops it, and what would fix it.');
+ const pic=el('div','',body,'planpic');pic.innerHTML=shopPicture(r);
+ if(!shop.same){const key=el('div','',body,'plankey');for(const [c,t,n] of [['new','New cable',p.added.length],['gone','Removed',p.removed.length],['land','Rerouted',p.rerouted.length]])if(n)el('span',t,key,c);if(left.length)el('span','Rule broken',key,'gone');el('span','Stays',key,'stay')
+  el('p',some(w.routes.length,'cable')+' (was '+inWords(r.old.routes.length)+'), '+some(caps(w),'wire cap')+' (was '+inWords(caps(r.old))+') in '+some(capped,'box','boxes')+'.')}
+ left.slice(0,8).forEach((x,i)=>{const card=el('div','',body,'card problem');el('strong',(i+1)+'. '+x.text,card);el('p',x.fix,card)});
+ if(left.length>8)el('p','And '+(left.length-8)+' more of the same kind.');
+ if(left.some(x=>/box fill/.test(x.fix))){const s=rulesOf(w);el('p','Box fill counts '+s.gangBox+' cubic inch device boxes and '+s.octagonBox+' cubic inch octagon boxes. If Carl\'s boxes are deeper, set their size and try again.');listRow('Circuits and rules','Box sizes and circuit choices',ICON.gear,circuitRules)}
+ if(!shop.same){
+  el('h3','What changes');const list=el('div','',body,'card changes'),line=(c,t)=>el('p',t,list,c),name=x=>cableKind(x)+' · '+x.a+' → '+x.z;
+  for(const x of p.removed)line('gone','Remove '+name(x));for(const x of p.added)line('new','Add '+name(x));for(const x of p.rerouted)line('land','Reroute '+name(x));
+  for(const m of p.moved)line('land','Move '+some(m.ends.length,'wire')+' inside '+m.id);
+  if(p.kept.length-p.rerouted.length>0){const d=section('Stays as it is',some(p.kept.length-p.rerouted.length,'cable'));el('p',p.kept.filter(x=>!p.rerouted.includes(x)).map(name).join(', ')+'.',d)}
+  el('p',p.test.pass?'✓ Tested in '+p.test.tested+' switch positions. Every light and receptacle still works the same way.':'This plan does not pass the circuit test yet. Use it as a guide only.',body,p.test.pass?'good':'amber');
+  btn('Apply shop plan',()=>applyPlan({old:r.old},p),body,'gold');btn('Show me step by step',()=>{dialog('Step by step');el('p','Do these by hand to practice. Your wall has not changed yet.');const ol=el('ol','',body,'steps');for(const s of shopSteps(r.old,p))el('li',s,ol);btn('Back to the shop plan',()=>showShop(r),body,'gold')})}
+ btn(shop.same||!(p.added.length||p.removed.length||p.rerouted.length)?'Close':'Cancel and keep my wall',()=>sheet.close());
+ el('p','Shop rules as you described them. A pass here is not a code inspection.')
+}
+function shopSteps(old,p){const out=planSteps(old,p);out.splice(out.length-1,0,...p.rerouted.map(x=>'Reroute the '+cableKind(x)+' from '+x.a+' to '+x.z+' along the path shown, in its own knockout at each end.'));return out}
+// The shop plan on the wall, with new and rerouted cables marked and each broken rule numbered where it happens.
+function shopPicture(r){
+ const {plan:p,shop}=r,w=p.w,show=shop.same?w:{...p,removed:p.removed};let svg=planPicture(r.old,shop.same?{...p,added:[],removed:[],moved:[],swaps:[]}:show);
+ const runs=cableRuns(w),moved=p.rerouted.map(x=>`<path d="${runPath(runs.get(x.id).points)}" class="land"/>`).join('');
+ const dots=shop.problems.slice(0,8).map((x,i)=>x.at?`<g class="shopmark"><circle cx="${x.at[0]}" cy="${x.at[1]}" r="15"/><text x="${x.at[0]}" y="${x.at[1]+5}">${i+1}</text></g>`:'').join('');
+ return svg.replace('</g></svg>',moved+dots+'</g></svg>')
 }

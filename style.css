@@ -71,3 +71,4 @@ details{padding:0 14px;background:var(--panel);border-radius:14px}summary{min-he
 @keyframes aimed{to{stroke-opacity:.3;fill-opacity:.4}}
 #fx .aimed{animation:aimed .5s ease-in-out infinite alternate}
 @media (prefers-reduced-motion:reduce){.halo,.badge.live circle,#fx .aimed{animation:none!important}}
+.planmarks .shopmark circle{fill:#d6281c;stroke:#fff;stroke-width:3}.planmarks .shopmark text{fill:#fff;stroke:none;font:800 16px system-ui,sans-serif;text-anchor:middle}

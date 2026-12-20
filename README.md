@@ -90,6 +90,18 @@ The planner first tries to add to the wiring in place. If that cannot work, it p
 
 It swaps switches for other switch types and a receptacle for a GFCI. It does not move devices or buy extra ones for you. Loose connectors must be replaced with box splices first.
 
+## Carl's shop rules
+
+Some shops grade the runs as well as the circuit. In Carl's shop:
+
+- A cable never runs past a box to reach another. If a box is in the way, the cable lands in it, the wires are capped there, and a new cable goes on.
+- Cables never cross or lie on top of each other. Bends are fine.
+- Each knockout takes one cable.
+
+**Test** lists any runs that break these rules (not graded). **Optimize for shop**, in Test and in Circuit solver, plans the same circuit again with these rules. It keeps every connection, keeps each circuit's neutral beside its own hot, and checks box fill before it passes a cable through a box. It shows the new layout, with new, removed and rerouted cable and wire caps, before anything changes. Apply it as one change, follow it step by step, or cancel.
+
+When a rule cannot be kept, the plan numbers each spot on the picture, says why (most often a box too full for one more cable in and out), and suggests a fix: land in a nearby box, move a box, add a junction box, or set deeper boxes in Circuits and rules. If no layout breaks fewer rules than the wall already does, the wall is left as it is and only the explanations are shown. A very full wall can take several seconds to plan.
+
 ## Sound and effects
 
 Switches click, lights flicker on and a tripped breaker throws sparks. A receptacle box carries a badge: a green bolt when it has power, grey when it does not. When a switch turns a receptacle on or off, the message bar says so. Turn sound off or on from the menu. Effects are skipped when the phone asks for reduced motion.
@@ -133,6 +145,7 @@ Run `node --test tests/circuit.test.cjs` for deterministic network and persisten
 - **junction.js** gathers, releases, caps and uncaps conductors, and finds where a cable enters the box. **coach.js** works out the next hint from the board.
 - **runs.js** defines the boxes and their knockouts, and lays each cable in its own lane. Runs are derived from the layout and never saved.
 - **engine.js** builds electrical nets, evaluates breaker and load behavior, and grades circuit requirements across switch states. Add a component rule here alongside deterministic tests before exposing it in the inventory.
+- **shop.js** checks Carl's shop rules and plans shop runs: which boxes each wire passes through, then a knockout and a non-crossing path for every cable.
 - **fx.js** holds sounds, sparks, the receptacle glow and the cable you drag. It only draws, and any failure in it is ignored.
 - **planner.js** reads what existing wiring does, diagnoses a request, and plans the smallest tested change to a wired wall. Add a check to `diagnose`, or a device swap to `repairs`, to cover a new part. **planui.js** shows groups, problems and plans.
 - **solver.js** constructs supported templates and defines practice assignments. Extend both assignment definitions and validator expectations when introducing a new exam.

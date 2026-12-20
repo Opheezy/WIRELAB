@@ -71,12 +71,14 @@ function occupy(g,run){
 }
 function straightRun(a,z){const side=(p,q)=>({side:q.x>=p.x?'right':'left',x:p.x,y:p.y});return {points:[[a.x,a.y],[z.x,a.y],[z.x,z.y]],cells:[],keys:[],flat:[],ends:{a:side(a,z),z:side(z,a)}}}
 // ka and kz are the knockouts the student chose at each end. Without one, the cheapest free hole is used.
-function layRun(g,a,z,bends,ka,kz){
+// A locked cable was planned whole, so between its bends it runs straight, exactly as planned.
+function layRun(g,a,z,bends,ka,kz,lock){
  const ports=(p,k)=>{const all=knockouts(g,p).map(h=>({...h,cost:g.taken.has(h.key)?COST.taken:0})),mine=k&&all.find(h=>h.d+':'+h.n===k);return mine?[{...mine,cost:0}]:all};
  let starts=ports(a,ka),cells=[],first=null,last=null;const goals=ports(z,kz);if(!starts.length||!goals.length)return straightRun(a,z);
  const stops=bends.map(([x,y])=>({i:Math.max(1,Math.min(g.nx-1,Math.round(x/g.G))),j:Math.max(1,Math.min(g.ny-1,Math.round(y/g.G))),cost:0}));
+ const line=(s,t)=>{if(s.i!==t.i&&s.j!==t.j)return null;const di=Math.sign(t.i-s.i),dj=Math.sign(t.j-s.j),cells=[[s.i,s.j]];let i=s.i,j=s.j;while(i!==t.i||j!==t.j){i+=di;j+=dj;cells.push([i,j])}return {cells,start:s,goal:t,d:di>0?0:di<0?2:dj>0?1:dj<0?3:s.d}};
  for(const stop of [...stops,null]){
-  const leg=findLane(g,starts,stop?[stop]:goals);if(!leg)return straightRun(a,z);
+  const leg=(lock&&starts.length===1&&(stop||goals.length===1)&&line(starts[0],stop||goals[0]))||findLane(g,starts,stop?[stop]:goals);if(!leg)return straightRun(a,z);
   first??=leg.start;cells.push(...(cells.length?leg.cells.slice(1):leg.cells));last=leg.goal;if(stop)starts=[{...stop,d:leg.d}]
  }
  const all=[[first.x,first.y],...cells.map(([i,j])=>[i*g.G,j*g.G]),[last.x,last.y]];
@@ -86,10 +88,10 @@ function layRun(g,a,z,bends,ka,kz){
 // Cables keep their lanes as new ones are added, so only the first changed cable and those after it are laid again.
 let laid={wall:'',runs:[]};
 function cableRuns(b){
- const wall=JSON.stringify([b.width,b.height,b.parts.map(p=>[p.id,p.type,p.x,p.y,p.angle])]),sigs=b.routes.map(r=>JSON.stringify([r.id,r.a,r.z,r.bends,r.ka,r.kz]));
+ const wall=JSON.stringify([b.width,b.height,b.parts.map(p=>[p.id,p.type,p.x,p.y,p.angle])]),sigs=b.routes.map(r=>JSON.stringify([r.id,r.a,r.z,r.bends,r.ka,r.kz,r.lock]));
  if(laid.wall!==wall||laid.runs.length!==sigs.length||sigs.some((s,i)=>laid.runs[i].sig!==s)){
   const old=laid.wall===wall?laid.runs:[],runs=[],g=wallGrid(b);let same=true;
-  b.routes.forEach((r,i)=>{same&&=old[i]?.sig===sigs[i];const run=same?old[i].run:layRun(g,partOf(b,r.a),partOf(b,r.z),r.bends,r.ka,r.kz);occupy(g,run);runs.push({sig:sigs[i],id:r.id,run})});
+  b.routes.forEach((r,i)=>{same&&=old[i]?.sig===sigs[i];const run=same?old[i].run:layRun(g,partOf(b,r.a),partOf(b,r.z),r.bends,r.ka,r.kz,r.lock);occupy(g,run);runs.push({sig:sigs[i],id:r.id,run})});
   laid={wall,runs}
  }
  return new Map(laid.runs.map(x=>[x.id,x.run]))

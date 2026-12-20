@@ -25,7 +25,7 @@ wall.ondragover=e=>e.preventDefault();wall.ondrop=e=>{e.preventDefault();let t=e
 function tap(id,rid,p,core){let xy=position(p.x,p.y);
  if(['Route','Redraw'].includes(tool)){if(!start){if(id){start=id;startHole={id,k:holeNear(partOf(b,id),p.x,p.y)};msg('Tap bends or a destination component.')}return}
  if(!id){bends.push(position(p.x,p.y,10));msg(bends.length+' bend points. Tap destination to finish.');return}
- if(tool==='Redraw'){let r=b.routes.find(r=>r.id===start);if(id!==r?.z)return;edit(()=>r.bends=bends);setTool('Select');inspectRoute(r);return}
+ if(tool==='Redraw'){let r=b.routes.find(r=>r.id===start);if(id!==r?.z)return;edit(()=>{r.bends=bends;delete r.lock});setTool('Select');inspectRoute(r);return}
  if(id===start)return;let r;edit(()=>{r=cable(b,start,id,bends,CABLES[wireKind]||[wireKind]);if(startHole.id===start&&startHole.k)r.ka=startHole.k;const kz=holeNear(partOf(b,id),p.x,p.y);if(kz)r.kz=kz});setTool('Select');if(b.exercise||[r.a,r.z].some(id=>partOf(b,id).type==='jbox'))msg('Cable run from '+r.a+' to '+r.z+'. Tap either end to wire it.');else inspectRoute(r);return}
  if(TYPES[tool]){if($('view').value==='Schematic')return msg('Choose Physical wall to place parts.');let placed;edit(()=>placed=add(b,tool,...xy));if(tool==='jbox'){setTool('Select');msg(placed.id+' placed. Route cables to it, then tap its lid to open it.')}else if(b.routes.length&&!b.mode&&(isLoad(placed)||isSwitch(placed)))msg(placed.id+' placed. Cable it yourself, or open Menu, Circuit solver to see how it can join this wall.');return}
  if(tool==='Move'&&$('view').value!=='Schematic'){if(selected){let q=b.parts.find(x=>x.id===selected);edit(()=>{[q.x,q.y]=xy;selected=''})}else{selected=id;draw()}return}
