@@ -30,7 +30,7 @@ function edit(fn){let before=clone(b);try{fn();tidyBoxes(b)}catch(e){b=before;th
 function operate(fn){fn();draw();save()}
 function stepHistory(from,to){if(!from.length)return;const now=b;to.push(clone(now));b=from.pop();for(const k of ['power','tripped','breakerOpen'])b[k]=now[k];for(const p of b.parts){const q=partOf(now,p.id);if(q?.type===p.type){p.on=q.on;if(p.type==='jbox')p.open=q.open}}draw();save()}
 function activate(next){dropGesture();save();b=next;past=[];future=[];camera=null;selected=start='';tool='Select';coachShown='';sheet.close();closeBench();draw();save();msg(b.exercise?'Follow the steps above the wall, or work ahead on your own.':b.mode?'Assignment: S1 controls L1. Use Test to evaluate your work.':'Tap a part to wire it. Drag a part to move it.')}
-function setTool(t){tool=t;start='';bends=[];selected='';sheet.close();closeBench();draw();msg(t==='Route'?'Drag from one box to the next. Or tap the first box, tap the wall for bends, then tap the last one.':TYPES[t]?'Tap the wall to place '+names[t]+'.':t==='Move'?'Tap a component, then tap its new position.':'Drag components or tap to inspect. Drag empty space to pan.')}
+function setTool(t){tool=t;start='';bends=[];selected='';sheet.close();closeBench();draw();msg(t==='Route'?'Drag from a knockout on one box to a knockout on the next. Or tap the boxes one at a time.':TYPES[t]?'Tap the wall to place '+names[t]+'.':t==='Move'?'Tap a component, then tap its new position.':'Drag components or tap to inspect. Drag empty space to pan.')}
 // Problems show inside the open sheet, or as a message on the wall.
 function tell(text){if(!sheet.open)return msg(text);document.querySelector('#body .warn')?.remove();const n=document.createElement('p');n.className='warn';n.setAttribute('role','alert');n.textContent=text;body.prepend(n);n.scrollIntoView({block:'nearest'})}
 function listRow(name,help,icon,fn){const n=btn('',fn,body,'listrow');n.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icon+'</svg>';const t=el('span','',n);el('b',name,t);if(help)el('small',help,t);return n}
@@ -71,6 +71,11 @@ function inspect(id){selected=id;draw();let p=b.parts.find(x=>x.id===id);dialog(
 function inspectRoute(r){
  dialog(cableKind(r)+' · '+r.a+' → '+r.z);
  for(const [k,id] of [['a',r.a],['z',r.z]]){const loose=r.cores.filter(c=>!committed(b,r,c,k)).map(c=>c.color.toLowerCase());el('p',id+': '+(!r.cores.length?'no wires in this cable.':loose.length?loose.join(', ')+' still to connect.':'every wire is connected.'))}
+ // The knockout the cable goes through at each end. Changing it moves only the cable, never a wire.
+ const run=cableRuns(b).get(r.id);for(const [k,id] of [['a',r.a],['z',r.z]]){const key='k'+k,p=partOf(b,id),used=run.keys[k==='a'?0:1];if(!p||p.type==='splice')continue;
+  select('Knockout at '+id,[['','Best fit, picked for you'],...holesOf(p).map(h=>[h.k,holeName(h)])],r[key]||'',v=>{edit(()=>{if(v)r[key]=v;else delete r[key]});inspectRoute(r)});
+  if(r[key]&&used&&used!==id+':'+r[key])el('p','That knockout is too close to the edge of the wall, so the cable uses another.',body,'warn');
+  else if(used&&[...cableRuns(b)].some(([rid,x])=>rid!==r.id&&x.keys.includes(used)))el('p','Another cable already goes through this knockout at '+id+'.',body,'warn')}
  const hands=el('div','',body,'row');for(const id of [r.a,r.z])btn('Wire by hand at '+id,()=>{sheet.close();openBench(id)},hands,'gold');
  btn('Redraw pathway',()=>{setTool('Redraw');start=r.id;msg('Tap bends, then tap '+r.z+' to finish.')});btn('Remove cable',()=>{edit(()=>b.routes=b.routes.filter(x=>x!==r));sheet.close()});
  el('h3','Sandbox · change the wires inside');

@@ -15,6 +15,12 @@ function outline(p){const e=ENCLOSURES[enclosureOf(p.type)];return Math.abs(p.an
 function tagSpot(b,p){const o=outline(p),left=p.x-o.w-34>0&&(p.type==='jbox'||p.x+o.w+34>b.width);return {x:(left?-1:1)*(o.w+13),y:-o.h-(enclosureOf(p.type)==='octagon'?-2:8)}}
 
 const SIDES=['right','bottom','left','top'],DX=[1,0,-1,0],DY=[0,1,0,-1];
+// Every knockout of a box on the wall: its side, which one along that side ("side:number"), and where it is.
+function holesOf(p){const o=outline(p),out=[];for(let d=0;d<4;d++){const flat=d%2===0,sign=d<2?1:-1,list=flat?o.lr:o.tb;list.forEach((s,n)=>out.push({k:d+':'+n,d,n,count:list.length,side:SIDES[d],x:flat?p.x+sign*o.w:p.x+s,y:flat?p.y+s:p.y+sign*o.h}))}return out}
+// The knockout nearest a wall point. Near the middle of the box no hole is meant, so the router picks.
+function holeNear(p,x,y){if(!p)return '';const o=outline(p);if(Math.abs(x-p.x)<o.w*.45&&Math.abs(y-p.y)<o.h*.45)return '';let best=null;for(const h of holesOf(p)){const d=Math.hypot(h.x-x,h.y-y);if(!best||d<best.d)best={d,k:h.k}}return best?.k||''}
+const HOLE_SIDE={right:'Right side',bottom:'Bottom',left:'Left side',top:'Top'};
+function holeName(h){if(h.count===1)return HOLE_SIDE[h.side];const flat=h.d%2===0;if(flat&&h.count===3)return HOLE_SIDE[h.side]+' · '+['top','middle','bottom'][h.n];return HOLE_SIDE[h.side]+' · '+(h.n+1)+' from the '+(flat?'top':'left')}
 const COST={turn:5,cross:10,corner:20,beside:4,overlap:60,box:40,tag:6,taken:90};
 function wallGrid(b){
  let G=10;while(b.width*b.height/G/G>15000)G*=2;
@@ -28,7 +34,7 @@ function knockouts(g,p){
  const o=outline(p),out=[],G=g.G;
  for(let d=0;d<4;d++){const flat=d%2===0,sign=d<2?1:-1,edge=(flat?p.x:p.y)+sign*(flat?o.w:o.h),lane=(sign>0?Math.ceil((edge+14)/G):Math.floor((edge-14)/G));
   (flat?o.lr:o.tb).forEach((s,n)=>{const along=Math.round(((flat?p.y:p.x)+s)/G),i=flat?lane:along,j=flat?along:lane;
-   if(i<1||j<1||i>=g.nx||j>=g.ny)return;out.push({key:p.id+':'+d+':'+n,d,i,j,x:flat?edge:along*G,y:flat?along*G:edge})})}
+   if(i<1||j<1||i>=g.nx||j>=g.ny)return;out.push({key:p.id+':'+d+':'+n,d,n,i,j,x:flat?edge:along*G,y:flat?along*G:edge})})}
  return out
 }
 // Cheapest lane from any start to any goal. Turns, crossings and running beside another cable all cost extra.
@@ -64,9 +70,10 @@ function occupy(g,run){
   const m=c[n+1];if(m)(m[1]===j?g.eh:g.ev)[Math.min(k,g.at(...m))]=1})
 }
 function straightRun(a,z){const side=(p,q)=>({side:q.x>=p.x?'right':'left',x:p.x,y:p.y});return {points:[[a.x,a.y],[z.x,a.y],[z.x,z.y]],cells:[],keys:[],flat:[],ends:{a:side(a,z),z:side(z,a)}}}
-function layRun(g,a,z,bends){
- const ports=p=>knockouts(g,p).map(k=>({...k,cost:g.taken.has(k.key)?COST.taken:0}));
- let starts=ports(a),cells=[],first=null,last=null;const goals=ports(z);if(!starts.length||!goals.length)return straightRun(a,z);
+// ka and kz are the knockouts the student chose at each end. Without one, the cheapest free hole is used.
+function layRun(g,a,z,bends,ka,kz){
+ const ports=(p,k)=>{const all=knockouts(g,p).map(h=>({...h,cost:g.taken.has(h.key)?COST.taken:0})),mine=k&&all.find(h=>h.d+':'+h.n===k);return mine?[{...mine,cost:0}]:all};
+ let starts=ports(a,ka),cells=[],first=null,last=null;const goals=ports(z,kz);if(!starts.length||!goals.length)return straightRun(a,z);
  const stops=bends.map(([x,y])=>({i:Math.max(1,Math.min(g.nx-1,Math.round(x/g.G))),j:Math.max(1,Math.min(g.ny-1,Math.round(y/g.G))),cost:0}));
  for(const stop of [...stops,null]){
   const leg=findLane(g,starts,stop?[stop]:goals);if(!leg)return straightRun(a,z);
@@ -79,10 +86,10 @@ function layRun(g,a,z,bends){
 // Cables keep their lanes as new ones are added, so only the first changed cable and those after it are laid again.
 let laid={wall:'',runs:[]};
 function cableRuns(b){
- const wall=JSON.stringify([b.width,b.height,b.parts.map(p=>[p.id,p.type,p.x,p.y,p.angle])]),sigs=b.routes.map(r=>JSON.stringify([r.id,r.a,r.z,r.bends]));
+ const wall=JSON.stringify([b.width,b.height,b.parts.map(p=>[p.id,p.type,p.x,p.y,p.angle])]),sigs=b.routes.map(r=>JSON.stringify([r.id,r.a,r.z,r.bends,r.ka,r.kz]));
  if(laid.wall!==wall||laid.runs.length!==sigs.length||sigs.some((s,i)=>laid.runs[i].sig!==s)){
   const old=laid.wall===wall?laid.runs:[],runs=[],g=wallGrid(b);let same=true;
-  b.routes.forEach((r,i)=>{same&&=old[i]?.sig===sigs[i];const run=same?old[i].run:layRun(g,partOf(b,r.a),partOf(b,r.z),r.bends);occupy(g,run);runs.push({sig:sigs[i],id:r.id,run})});
+  b.routes.forEach((r,i)=>{same&&=old[i]?.sig===sigs[i];const run=same?old[i].run:layRun(g,partOf(b,r.a),partOf(b,r.z),r.bends,r.ka,r.kz);occupy(g,run);runs.push({sig:sigs[i],id:r.id,run})});
   laid={wall,runs}
  }
  return new Map(laid.runs.map(x=>[x.id,x.run]))

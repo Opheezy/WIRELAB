@@ -248,6 +248,13 @@ try{
   await js('setTool("Route")');const s=await at('S1');await T('touchStart',s);await steps(s,[s[0]-120,s[1]+60],6);await T('touchEnd');await wait(500);
   assert.equal(await js('b.routes.length+","+start+","+fx.roping+","+!document.querySelector("#fx .rope")'),(routes+1)+',S1,false,true');
   await tap(await at('L1'));assert.equal(await js('b.routes.length+","+b.routes.at(-1).a+b.routes.at(-1).z'),(routes+2)+',S1L1');await js('sheet.close()');await wait(100);
+  // Aim at a knockout: the cable goes through the hole you started on and the one you let go on.
+  const hole=(id,k)=>js('(()=>{const p=partOf(b,"'+id+'"),h=holesOf(p).find(h=>h.k==="'+k+'"),x=h.x+(p.x-h.x)*.12,y=h.y+(p.y-h.y)*.12,m=wall.getScreenCTM();return [x*m.a+m.e,y*m.d+m.f]})()');
+  await js('setTool("Route")');const h1=await hole('S1','0:2'),h2=await hole('L1','1:0');await T('touchStart',h1);await steps(h1,[h2[0],h2[1]+40],6);await steps([h2[0],h2[1]+40],h2,3);await wait(100);
+  assert.equal(await js('!!document.querySelector("#fx .rope circle[r=\'11\']")'),true,'the knockout to be used is ringed');await shot('fx-hole');await T('touchEnd');await wait(80);
+  assert.equal(await js('(()=>{const r=b.routes.at(-1);return [r.a,r.ka,cableEntry(b,r,"a").side,r.z,r.kz,cableEntry(b,r,"z").side].join()})()'),'S1,0:2,right,L1,1:0,bottom');
+  await js('inspectRoute(b.routes.at(-1))');assert.match(await js('body.textContent'),/Knockout at S1.*Right side · bottom/s);await shot('fx-hole-sheet');
+  await js('(()=>{const s=body.querySelectorAll("select")[0];s.value="";s.onchange()})()');assert.equal(await js('"ka" in b.routes.at(-1)'),false);await js('sheet.close()');await wait(100);
   // A carried part lands where the finger let go, whatever it leaned on the way.
   await js('setTool("Select")');const l=await at('L1');const x0=await js('partOf(b,"L1").x');await T('touchStart',l);await steps(l,[l[0]-70,l[1]+40],5);await T('touchEnd');await wait(80);assert.ok(await js('partOf(b,"L1").x')<x0-30,'the part moved');
   assert.equal(await js('partNode("L1").getAttribute("transform")'),await js('"translate("+partOf(b,"L1").x+","+partOf(b,"L1").y+")"'));
@@ -255,7 +262,7 @@ try{
  // Wiring happens by hand only: no terminal lists on a part or a cable.
  await size(390,844);await js('activate(assignment("Guided practice","single-pole"));cable(b,"P1","S1");inspect("S1")');const onSheet=()=>js('[...body.querySelectorAll("button,label")].map(n=>n.textContent)');
  assert.deepEqual((await onSheet()).filter(t=>/No conductor|→ P1$/.test(t)&&!t.startsWith('14/')),[]);assert.ok((await onSheet()).includes('Wire and splice by hand'));await shot('hand-part');
- await js('inspectRoute(b.routes[0])');assert.equal(await js('body.querySelectorAll("select").length'),1);assert.match(await js('body.textContent'),/S1: black, white, green still to connect/);await shot('hand-cable');
+ await js('inspectRoute(b.routes[0])');assert.equal(await js('body.querySelectorAll("select").length'),3);assert.match(await js('body.textContent'),/S1: black, white, green still to connect/);await shot('hand-cable');
  await button('Wire by hand at S1');assert.equal(await js('bench.open&&!sheet.open&&benchId'),'S1');await wait(300);await drag(await end('P1','Black'),await toClient('view.spots.A'));assert.equal(await js('b.routes[0].cores[0].z'),'A');await js('closeBench();inspectRoute(b.routes[0])');assert.match(await js('body.textContent'),/S1: white, green still to connect/);await js('sheet.close()');
  await size(390,844);await js('activate(assignment("Guided practice","single-pole"))');assert.match(await js('$("coach").textContent'),/14\/2 Romex from P1 to S1/);await js('activate(Object.assign(solve(b),{exercise:"single-pole"}))');await shot('box-first');await js('openBench("L1")');await shot('box-bench-light');await js('closeBench()');
 

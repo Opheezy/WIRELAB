@@ -94,7 +94,7 @@ It swaps switches for other switch types and a receptacle for a GFCI. It does no
 
 Switches click, lights flicker on and a tripped breaker throws sparks. A receptacle box carries a badge: a green bolt when it has power, grey when it does not. When a switch turns a receptacle on or off, the message bar says so. Turn sound off or on from the menu. Effects are skipped when the phone asks for reduced motion.
 
-With the Cable tool, put a finger on a box and drag to the next one. The cable hangs and swings as you pull it, and the box under your finger is marked. Let go there to lay the cable. Let go on bare wall and it springs back, then waits for you to tap or drag to its other end. Tapping two boxes still works. The effects only draw; the cable that is laid is the same as tapping would lay.
+With the Cable tool, put a finger on a box and drag to the next one. The cable hangs and swings as you pull it, and the box under your finger is marked. Let go there to lay the cable. Let go on bare wall and it springs back, then waits for you to tap or drag to its other end. Start and end the drag on the knockout you want: the box under your finger shows its knockouts and rings the one the cable will use. Let go in the middle of a box and the best free hole is picked for you. Tapping two boxes still works, and picks the knockout nearest each tap. A cable's sheet lets you change the knockout at either end later. The effects only draw; the cable that is laid is the same as tapping would lay.
 
 ## Editing and saving
 

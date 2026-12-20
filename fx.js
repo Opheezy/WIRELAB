@@ -36,6 +36,8 @@ const fx=(()=>{
  const node=(tag,attrs,parent)=>{const n=document.createElementNS(NS,tag);for(const k in attrs)n.setAttribute(k,attrs[k]);parent?.appendChild(n);return n};
  const partAt=id=>[...wall.querySelectorAll('[data-part]')].find(n=>n.dataset.part===id);
  const center=id=>{const p=partOf(b,id);return p?[p.x,p.y]:null};
+ // Where a cable meets a box: the chosen knockout, or the middle when none is chosen.
+ const spotOf=(id,k)=>{const p=partOf(b,id),h=k&&p&&holesOf(p).find(h=>h.k===k);return h?[h.x,h.y]:center(id)};
 
  // One loop runs while anything moves, and stops when nothing does.
  const movers=new Set();let frame=0;
@@ -96,15 +98,15 @@ const fx=(()=>{
  // --- The cable you drag. It hangs and swings like a real one, from the box it started at to your finger.
  let rope=null;
  const SEG=18;
- function ropeStart(from){
-  const s=center(from);if(!s)return;ropeCancel(true);
+ function ropeStart(from,hole){
+  const s=spotOf(from,hole);if(!s)return;ropeCancel(true);
   const pts=[...Array(SEG)].map((_,i)=>({x:s[0],y:s[1],px:s[0],py:s[1]}));
-  rope={from,pts,end:[...s],aim:[...s],target:null,mode:'pull',g:null};play('grab');buzz(8);
+  rope={from,hole,toHole:'',pts,end:[...s],aim:[...s],target:null,mode:'pull',g:null};play('grab');buzz(8);
   move(()=>stepRope())}
- function ropeMove(x,y,target){if(!rope)return;rope.aim=[x,y];if(target!==rope.target){rope.target=target;if(target){play('grab');buzz(6)}}}
+ function ropeMove(x,y,target){if(!rope)return;rope.aim=[x,y];const k=target?holeNear(partOf(b,target),x,y):'';if(target!==rope.target||k!==rope.toHole){if(target){play('grab');buzz(6)}}rope.target=target;rope.toHole=k}
  function stepRope(){
-  const r=rope;if(!r)return false;const s=center(r.from);if(!s){rope=null;return false}
-  const goal=r.mode==='back'?s:r.target?center(r.target)||r.aim:r.aim;
+  const r=rope;if(!r)return false;const s=spotOf(r.from,r.hole);if(!s){rope=null;return false}
+  const goal=r.mode==='back'?s:r.target?spotOf(r.target,r.toHole)||r.aim:r.aim;
   // The end follows the finger, and a box under it pulls the end in a little.
   const k=r.mode==='back'?.28:r.target?.45:1;r.end[0]+=(goal[0]-r.end[0])*k;r.end[1]+=(goal[1]-r.end[1])*k;
   const dist=Math.hypot(r.end[0]-s[0],r.end[1]-s[1]),rest=Math.max(4,dist*1.1/(SEG-1));
@@ -119,12 +121,14 @@ const fx=(()=>{
   let d='M'+r.pts[0].x.toFixed(1)+' '+r.pts[0].y.toFixed(1);for(let i=1;i<SEG-1;i++){const a=r.pts[i],z=r.pts[i+1];d+='Q'+a.x.toFixed(1)+' '+a.y.toFixed(1)+' '+((a.x+z.x)/2).toFixed(1)+' '+((a.y+z.y)/2).toFixed(1)}d+='L'+r.end[0].toFixed(1)+' '+r.end[1].toFixed(1);
   const kind=CABLES[wireKind]?wireKind:'',single=!kind,line=(c,w,x='')=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${x}/>`;
   const t=r.target&&center(r.target),o=partOf(b,r.target),box=o&&outline(o);
-  r.g.innerHTML=(box?`<rect x="${t[0]-box.w-9}" y="${t[1]-box.h-9}" width="${2*box.w+18}" height="${2*box.h+18}" rx="10" fill="#5ee08f22" stroke="#5ee08f" stroke-width="3" stroke-dasharray="7 5" class="aimed"/>`:'')
+  // The box under the finger shows all its knockouts, and the one the cable will use is ringed.
+  const holes=o?holesOf(o).map(h=>h.k===r.toHole?`<circle cx="${h.x}" cy="${h.y}" r="11" fill="#5ee08f" stroke="#fff" stroke-width="3"/>`:`<circle cx="${h.x}" cy="${h.y}" r="6" fill="#fff8" stroke="#1f9a55" stroke-width="2"/>`).join(''):'';
+  r.g.innerHTML=(box?`<rect x="${t[0]-box.w-9}" y="${t[1]-box.h-9}" width="${2*box.w+18}" height="${2*box.h+18}" rx="10" fill="#5ee08f22" stroke="#5ee08f" stroke-width="3" stroke-dasharray="7 5" class="aimed"/>`+holes:'')
    +`<circle cx="${s[0]}" cy="${s[1]}" r="13" fill="none" stroke="#f0bb62" stroke-width="3" opacity=".8"/>`
    +line('#0004',15,' transform="translate(2,5)"')+(single?line('#2c3233',6)+line(WIRE[wireKind]||'#303637',4):line('#3d4243',10)+line('#f3efe0',7)+(kind==='14/3'?line('#c8402f',2):''))
    +`<circle cx="${r.end[0]}" cy="${r.end[1]}" r="6" fill="#d98a3d" stroke="#7a4a1c" stroke-width="1.5"/>`}
  // Let go on another box: the cable is laid for real by the same code as tapping, and the drawn one goes away.
- function ropeLand(){if(!rope)return;rope.g?.remove();const s=rope.target&&center(rope.target);rope=null;if(s){sparks(s[0],s[1],10,['#a8ffcb','#5ee08f','#fff'])}}
+ function ropeLand(){if(!rope)return;rope.g?.remove();const s=rope.target&&spotOf(rope.target,rope.toHole);rope=null;if(s){sparks(s[0],s[1],10,['#a8ffcb','#5ee08f','#fff'])}}
  // Let go on nothing: it springs back into its box.
  function ropeCancel(quiet){if(!rope)return;if(quiet||calm()){rope.g?.remove();rope=null;return}rope.mode='back';rope.target=null;play('boing')}
 
