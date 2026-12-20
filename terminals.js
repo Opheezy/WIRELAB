@@ -11,7 +11,7 @@ function terminalInspector(id,terminal) {
       count++;
       const attached=c[end]===terminal;
       btn((attached?'Disconnect':'Attach')+' '+c.color.toLowerCase()+' · '+id+' → '+r[other]+' · '+(c[end]||'open'),()=>{
-        edit(()=>c[end]=attached?'':terminal);
+        const ref=r.id+':'+c.id+':'+end;edit(()=>attached?releaseEnd(b,id,ref):attachEnd(b,id,ref,terminal));
         terminalInspector(id,terminal);
       });
     }

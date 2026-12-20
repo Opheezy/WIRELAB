@@ -8,13 +8,27 @@ Open `index.html` in a modern desktop browser, or run `node serve.mjs` in this f
 
 ## First exercise
 
-1. Open the upper-left workshop menu and choose **Guided practice**. The assignment is to control L1 with S1.
+1. Open the upper-left workshop menu and choose **Guided practice**, then **First circuit**. The assignment is to control L1 with S1.
 2. Select **Route**, choose cable or an individual conductor, tap a source component, tap optional bends, then tap the destination. A newly routed cable has open ends.
 3. Open the cable and select terminals for its two ends. You can also tap a component, tap a terminal, then attach an available conductor. Multiple ends on a splice terminal share one net.
 4. Tap **Guide** for the next suggested connection. Use **Test** to grade the current board. Turn on simulated power, then tap S1 on the wall to operate it. With power off, tapping S1 opens its inspector.
 5. For a worked example, use **Solver**. Specify a controller for each load, generate the proposal, reveal its routes and terminal assignments, and open a powered copy. Switch the copy between Physical wall, Cable routing, Connections and Schematic. Undo on the copy restores the previous wiring. The original remains in Saved projects.
 
 **Practical exam** starts the same assignment without hints. **Troubleshooting** starts from a circuit with a deliberately disconnected conductor. Both can be repaired and graded in the workbench.
+
+## Junction box exercise
+
+Open the workshop menu, choose **Guided practice**, then **Wire a light through a junction box**. The strip above the wall shows one step at a time and its button picks up the right tool. **Junction box · cables already run** skips to the splices. **Troubleshooting → Junction box · one loose end** starts with power on, a dark light and a fault inside the box. Its hints appear only when you ask.
+
+1. Place the box, then run a cable to it from P1, S1 and L1. Use the black, red and green switch cable for S1.
+2. Open each device and drag its bare ends onto the terminals.
+3. Tap the box lid. Labels show which cable each end belongs to. Drag one bare end onto another to gather them, and drag more onto the group.
+4. Choose a cap that holds that many wires, then circle clockwise on the dial or on the cap itself. Three quarters of a turn seats it. **Tighten cap** does the same with one tap. A green check marks a finished splice.
+5. Close the lid, turn on power and tap S1. Power, switches and lights are also live at the top of the open box.
+
+Switches, lights, receptacles and the panel have room for splices too. Open one with **Wire and splice by hand** and cap wires that pass through it, such as the neutrals in a switch box.
+
+You can tap one end and then another instead of dragging. A seated cap locks its wires. Circle counter-clockwise, or use **Remove cap**, to take it off. Undo covers wiring and layout. It skips power, switches, breakers and lids, so one undo after a test takes off the last cap.
 
 ## Editing and saving
 
@@ -37,26 +51,29 @@ One idealized source has separate line, neutral and equipment-ground reference t
 
 The solver handles radial runs, always-powered loads and arbitrary groups controlled by one single-pole switch. It generates terminal-level connections for a new board copy, then grades the result through the same validator as manual wiring. Validation evaluates every combination of up to eight switches and checks each assigned load, loose ends, grounding, polarity and shorts. A test evaluates hypothetical energized operation even when the main control is off. The physical preview uses the actual power and breaker states.
 
+Each splice in a junction box is its own net and joins wires only while its cap is seated. The box itself joins nothing, and bonding of a metal box is not modeled. Cap wire counts are practice values, not manufacturer ratings. The exercise's switch cable omits a neutral at the switch. The solver can route through one junction box.
+
 The model excludes current, impedance, voltage drop, series-load behavior, overload timing, arc and ground-fault interrupter behavior, split duplex devices, multi-location switches, conduit capacity, terminal capacity, wire sizing and code compliance. The schematic is a terminal connection drawing. Its conductor paths may overlap. The solver can generate idealized individual runs that need different physical grouping in a real installation. Only one source is supported. Fully wired custom splice networks can be tested manually. Custom constraints and free-text blueprint interpretation are outside the solver.
 
 **Passing a simulated test does not establish installation safety or code compliance. Real installations require inspection and approval by a qualified instructor or professional before energizing.**
 
 ## Testing
 
-Run `node --test tests/circuit.test.cjs` for deterministic network and persistence tests. Run `node tests/browser.mjs` for a loopback browser test using native touch input at 390 × 844 under a repository subpath. It requires Node 22+ and Edge on Windows, or set `WIRELAB_BROWSER` to a Chromium executable. It uses an isolated temporary browser profile. In a restricted, already isolated CI container, `WIRELAB_ISOLATED_TEST=1` enables Chromium's sandbox compatibility flags for that test.
+Run `node --test tests/circuit.test.cjs` for deterministic network and persistence tests. Run `node --test tests/junction.test.cjs` for junction box, hint and save-format tests. Run `node tests/junction-touch.mjs` to play the junction box exercise with native touch input at 390, 360 and 320 pixels wide; set `WIRELAB_SHOTS` to a folder to keep its screenshots. Run `node tests/browser.mjs` for a loopback browser test using native touch input at 390 × 844 under a repository subpath. The browser tests require Node 22+ and Edge on Windows, or set `WIRELAB_BROWSER` to a Chromium executable. They use an isolated temporary browser profile. In a restricted, already isolated CI container, `WIRELAB_ISOLATED_TEST=1` enables Chromium's sandbox compatibility flags for them.
 
 ## Extending the prototype
 
-- **model.js** owns component definitions, route records, project format checks and local persistence. Routes reference stable component IDs. Each conductor separately records its two terminal assignments. Preserve version 1 on compatible changes and implement explicit migrations before accepting a newer schema.
+- **model.js** owns component definitions, route records, project format checks and local persistence. Routes reference stable component IDs. Each conductor separately records its two terminal assignments. The save format is version 2. Version 1 projects are upgraded by `migrate` when loaded or imported. A conductor end at a junction box holds the ID of its splice, or is empty while loose. `committed` decides which electrical node an end belongs to, and every view and test uses it.
+- **junction.js** gathers, releases, caps and uncaps conductors, and finds where a cable enters the box. **coach.js** works out the next hint from the board.
 - **engine.js** builds electrical nets, evaluates breaker and load behavior, and grades circuit requirements across switch states. Add a component rule here alongside deterministic tests before exposing it in the inventory.
 - **solver.js** constructs supported templates and defines practice assignments. Extend both assignment definitions and validator expectations when introducing a new exam.
 - **render.js** draws components and orthogonal routes. **schematic.js** derives the terminal diagram from the same conductors.
-- **interaction.js** handles pointer gestures, placement and routing. **app.js** coordinates the interface, project history, previews and tools. **terminals.js** handles terminal-first wiring.
+- **interaction.js** handles pointer gestures, placement and routing. **app.js** coordinates the interface, project history, previews and tools. **terminals.js** handles terminal-first wiring. **bench.js** is the close-up view with its drag and twist gestures.
 
 ## Recommended next milestones
 
 1. Test on physical iPhones and Android devices with trade-school students. Refine dense cable selection and add terminal-probe continuity measurements.
 2. Add three-way and four-way switches with exhaustive traveler-state tests, then expand solver templates and instructor assignments.
-3. Add cable grouping constraints, explicit junction enclosures and conductor sizing with instructor review.
-4. Add offline caching and project migrations before expanding to blueprint import or AI-assisted explanations.
+3. Add cable grouping constraints, box fill and conductor sizing with instructor review.
+4. Add offline caching before expanding to blueprint import or AI-assisted explanations.
 
