@@ -60,3 +60,14 @@ html,body,button,label,dialog,#parts,#sheet,#body,#strip{touch-action:pan-x pan-
 .plankey{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px}.plankey span{display:flex;align-items:center;gap:7px}.plankey span:before{content:"";width:22px;border-top:5px solid #f3efe0}.plankey .new:before{border-color:#2bc466}.plankey .gone:before{border-top:5px dotted #ff6a5c}.plankey .swap:before{width:14px;height:14px;border:4px solid #a27bff;border-radius:4px}.plankey .land:before{width:14px;height:14px;border:3px dashed #58acf5;border-radius:4px}
 .changes{display:grid;gap:8px}.changes p{padding-left:12px;border-left:4px solid var(--line)}.changes .new{border-color:#2bc466}.changes .gone{border-color:#ff6a5c}.changes .swap{border-color:#a27bff}.changes .land{border-color:#58acf5}
 details{padding:0 14px;background:var(--panel);border-radius:14px}summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:600}summary:after{content:"▾";margin-left:auto;color:var(--soft)}details[open] summary:after{content:"▴"}details p{padding-bottom:14px}.steps{display:grid;gap:12px;margin:0;padding-left:26px;font-size:15px;color:#d5dedb}.steps li{white-space:pre-line}.steps li::marker{font-weight:700;color:var(--gold)}
+
+/* Effects: a light flickers on, a receptacle's glow pops, and the box a dragged cable will land on pulses. */
+@keyframes flick{0%{opacity:0}10%{opacity:.6}18%{opacity:.08}30%{opacity:.5}40%{opacity:.15}62%{opacity:.5}100%{opacity:.45}}
+.halo.flick{animation:flick .55s linear}
+@keyframes pop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.15);opacity:.55}100%{transform:scale(1);opacity:.42}}
+.halo.pop{animation:pop .45s ease-out;transform-box:fill-box;transform-origin:center}
+@keyframes livebeat{50%{opacity:.75}}
+.badge.live circle{animation:livebeat 1.6s ease-in-out infinite}
+@keyframes aimed{to{stroke-opacity:.3;fill-opacity:.4}}
+#fx .aimed{animation:aimed .5s ease-in-out infinite alternate}
+@media (prefers-reduced-motion:reduce){.halo,.badge.live circle,#fx .aimed{animation:none!important}}

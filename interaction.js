@@ -34,8 +34,8 @@ function tap(id,rid,p,core){let xy=position(p.x,p.y);
 function grip(){const [a,z=a]=[...pointers.values()];return {x:(a.x+z.x)/2,y:(a.y+z.y)/2,d:Math.max(24,Math.hypot(a.x-z.x,a.y-z.y))}}
 function regrip(){const r=wall.getBoundingClientRect(),v=viewNow(),g=grip(),left=r.left+r.width/2,top=r.top+r.height/2;gesture.base={s:v.s,d:g.d,left,top,x:v.x+(g.x-left)/v.s,y:v.y+(g.y-top)/v.s}}
 const partNode=id=>[...wall.querySelectorAll('[data-part]')].find(n=>n.dataset.part===id);
-function putBack(){const p=gesture?.carry&&partOf(b,gesture.part);if(p)partNode(p.id)?.setAttribute('transform','translate('+p.x+','+p.y+')');if(gesture)gesture.carry=null}
-function endMove(){gesture=null;cancelAnimationFrame(moveFrame);moveFrame=0;wall.classList.remove('moving')}
+function putBack(){fx.letGo();const p=gesture?.carry&&partOf(b,gesture.part);if(p)partNode(p.id)?.setAttribute('transform','translate('+p.x+','+p.y+')');if(gesture)gesture.carry=null}
+function endMove(){fx.letGo();gesture=null;cancelAnimationFrame(moveFrame);moveFrame=0;wall.classList.remove('moving')}
 // Forgets every finger. Used whenever the screen changes under a gesture, so none can be left behind.
 function dropGesture(){putBack();pointers.clear();endMove()}
 wall.onpointerdown=e=>{
@@ -45,8 +45,10 @@ wall.onpointerdown=e=>{
  if(pointers.size>=2)return;
  flight++;try{wall.setPointerCapture(e.pointerId)}catch{}
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,target:e.target});const at=s=>e.target.closest(s)?.dataset;
- if(pointers.size===1)gesture={x:e.clientX,y:e.clientY,slop:e.pointerType==='mouse'?4:9,moved:false,part:at('[data-part]')?.part,route:at('[data-route]')?.route,core:at('[data-core]')?.core};
- else{putBack();gesture.moved=true;gesture.drags=false}
+ if(pointers.size===1)gesture={x:e.clientX,y:e.clientY,slop:e.pointerType==='mouse'?4:9,moved:false,part:at('[data-part]')?.part,route:at('[data-route]')?.route,core:at('[data-core]')?.core,
+  // With the Cable tool, a finger that starts on a part and moves pulls a cable out of it.
+  rope:tool==='Route'&&!!at('[data-part]')&&!xrayOn()&&$('view').value!=='Schematic'};
+ else{putBack();gesture.moved=true;gesture.drags=false;if(gesture.roping){gesture.roping=false;fx.ropeCancel()}}
  regrip()
 };
 wall.onpointermove=e=>{
@@ -54,16 +56,19 @@ wall.onpointermove=e=>{
  // A mouse that comes back with no button held was let go somewhere else.
  if(e.pointerType==='mouse'&&!e.buttons)return dropGesture();
  f.x=e.clientX;f.y=e.clientY;
- if(!gesture.moved){if(Math.hypot(f.x-gesture.x,f.y-gesture.y)<gesture.slop)return;gesture.moved=true;gesture.drags=!!gesture.part&&tool==='Select'&&!xrayOn()&&$('view').value!=='Schematic'}
+ if(!gesture.moved){if(Math.hypot(f.x-gesture.x,f.y-gesture.y)<gesture.slop)return;gesture.moved=true;gesture.drags=!!gesture.part&&tool==='Select'&&!xrayOn()&&$('view').value!=='Schematic';if(gesture.rope&&pointers.size===1){gesture.roping=true;fx.ropeStart(gesture.part)}}
  if(!moveFrame)moveFrame=requestAnimationFrame(applyMove)
 };
 // Runs once per screen refresh, however many touch events arrive.
 function applyMove(){
  moveFrame=0;if(!gesture?.moved||!pointers.size)return;const g=grip(),o=gesture.base;wall.classList.add('moving');
- if(gesture.drags){const p=point(g.x,g.y);gesture.carry=position(p.x,p.y);partNode(gesture.part)?.setAttribute('transform','translate('+gesture.carry.join(',')+')');return}
+ if(gesture.roping){const p=point(g.x,g.y);fx.ropeMove(p.x,p.y,partUnder(g.x,g.y));return}
+ if(gesture.drags){const p=point(g.x,g.y);gesture.carry=position(p.x,p.y);partNode(gesture.part)?.setAttribute('transform','translate('+gesture.carry.join(',')+')'+fx.carry(gesture.part,...gesture.carry));return}
  const [least,most]=zoomLimits(),s=Math.max(least,Math.min(most,o.s*g.d/o.d));
  setView({s,x:o.x-(g.x-o.left)/s,y:o.y-(g.y-o.top)/s});moveView()
 }
+// The part under a finger, other than the one a cable is being pulled from.
+function partUnder(x,y){const id=document.elementFromPoint(x,y)?.closest?.('[data-part]')?.dataset.part;return id&&id!==gesture?.part&&partOf(b,id)?id:null}
 function lift(e,canceled){
  const f=pointers.get(e.pointerId),g=gesture;if(!f)return;
  if(!canceled&&g?.moved){f.x=e.clientX;f.y=e.clientY}
@@ -71,10 +76,15 @@ function lift(e,canceled){
  pointers.delete(e.pointerId);if(!g)return;
  // One finger left after a pinch keeps panning from where it is.
  if(pointers.size)return regrip();
+ if(g.roping){const to=canceled?null:partUnder(e.clientX,e.clientY);endMove();
+  // Letting go on another part lays the cable exactly as tapping the two parts would.
+  if(to){if(start!==g.part){start=g.part;bends=[]}fx.ropeLand();tap(to,null,point(e.clientX,e.clientY))}
+  else{fx.ropeCancel();if(!canceled){start=g.part;bends=[];msg('Let go on another box to lay the cable. Or tap it.')}}
+  return}
  if(canceled)putBack();const to=g.carry;endMove();
  if(canceled)return;
  if(!g.moved)tap(g.part,g.route,point(e.clientX,e.clientY),g.core);
- else if(to){const q=partOf(b,g.part);if(q)edit(()=>{[q.x,q.y]=to})}
+ else if(to){const q=partOf(b,g.part);if(q){fx.land(q.id);edit(()=>{[q.x,q.y]=to})}}
 }
 wall.onpointerup=e=>lift(e,false);wall.onpointercancel=e=>lift(e,true);wall.addEventListener('lostpointercapture',e=>lift(e,true));
 addEventListener('blur',dropGesture);document.addEventListener('visibilitychange',()=>{if(document.hidden)dropGesture()});

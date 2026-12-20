@@ -234,6 +234,24 @@ try{
  await js('add(b,"light",800,60);draw();test()');await button('Show me how');await planned();assert.match(await js('body.textContent'),/L6 has no control chosen/);await shot('plan-question');await button('Keep it always on');await planned();assert.equal(await js('b.requirements.L6'),'always');assert.match(await js('$("title").textContent'),/Solution/);await js('sheet.close()');
  for(const [w,h] of [[320,568],[1280,800]]){await size(w,h);await js('requirements();generate()');await planned();assert.ok(await js('body.scrollWidth<=body.clientWidth'));assert.ok(await js('body.querySelector(".planpic svg").getBoundingClientRect().height')>120);await shot('plan-'+w);await js('sheet.close()')}
  await size(390,844);await js('setTool("Select");inspect("S5");(()=>{const s=body.querySelector("select");s.value="switch4";s.onchange()})()');assert.equal(await js('partOf(b,"S5").type+$("title").textContent'),'switch4S5 · 4-way switch');await shot('swap-device');await js('sheet.close()');
+ // Effects: a switched receptacle says when it is live, a cable can be pulled from box to box, and sound can be turned off.
+ {await size(390,844);await js('closeBench();sheet.close();(()=>{const o=board("Effects",false);add(o,"panel",140,200);add(o,"socket",480,200);add(o,"switch",480,470);o.requirements={R1:"S1"};activate(solve(o))})()');
+  const at=id=>js('(()=>{const r=partNode("'+id+'").querySelector("g").getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()');
+  await js('b.power=true;partOf(b,"S1").on=false;draw()');assert.equal(await js('!!partNode("R1").querySelector(".badge")&&!partNode("R1").querySelector(".badge.live")'),true);
+  await tap(await at('S1'));assert.equal(await js('evaluate(b).loads.R1&&!!partNode("R1").querySelector(".badge.live")'),true);assert.match(await js('$("message").textContent'),/R1 is live/);await shot('fx-live');
+  await tap(await at('S1'));assert.match(await js('$("message").textContent'),/R1 is dead/);await js('b.power=false;draw()');
+  await js('edit(()=>add(b,"light",820,200));setTool("Route")');const routes=await js('b.routes.length'),a=await at('R1'),z=await at('L1');
+  await T('touchStart',a);await steps(a,[(a[0]+z[0])/2,a[1]+90],6);assert.equal(await js('fx.roping&&!!document.querySelector("#fx .rope path")'),true,'a rope follows the finger');await steps([(a[0]+z[0])/2,a[1]+90],z,6);await wait(120);
+  assert.equal(await js('!!document.querySelector("#fx .aimed")'),true,'the box under the finger is marked');await shot('fx-rope');await T('touchEnd');await wait(80);
+  assert.equal(await js('b.routes.length'),routes+1);assert.equal(await js('[b.routes.at(-1).a,b.routes.at(-1).z,cableKind(b.routes.at(-1)),tool].join()'),'R1,L1,14/2,Select');assert.equal(await js('camera===null||true'),true);
+  // Let go on bare wall: nothing is laid, and the cable waits for its other end.
+  await js('setTool("Route")');const s=await at('S1');await T('touchStart',s);await steps(s,[s[0]-120,s[1]+60],6);await T('touchEnd');await wait(500);
+  assert.equal(await js('b.routes.length+","+start+","+fx.roping+","+!document.querySelector("#fx .rope")'),(routes+1)+',S1,false,true');
+  await tap(await at('L1'));assert.equal(await js('b.routes.length+","+b.routes.at(-1).a+b.routes.at(-1).z'),(routes+2)+',S1L1');await js('sheet.close()');await wait(100);
+  // A carried part lands where the finger let go, whatever it leaned on the way.
+  await js('setTool("Select")');const l=await at('L1');const x0=await js('partOf(b,"L1").x');await T('touchStart',l);await steps(l,[l[0]-70,l[1]+40],5);await T('touchEnd');await wait(80);assert.ok(await js('partOf(b,"L1").x')<x0-30,'the part moved');
+  assert.equal(await js('partNode("L1").getAttribute("transform")'),await js('"translate("+partOf(b,"L1").x+","+partOf(b,"L1").y+")"'));
+  await wait(400);await tap(await spot('$("menu")'));await button('Sound is on');assert.equal(await js('fx.muted+localStorage.getItem("wirelab.sound")'),'trueoff');await button('Sound is off');assert.equal(await js('fx.muted'),false);await js('sheet.close()')}
  // Wiring happens by hand only: no terminal lists on a part or a cable.
  await size(390,844);await js('activate(assignment("Guided practice","single-pole"));cable(b,"P1","S1");inspect("S1")');const onSheet=()=>js('[...body.querySelectorAll("button,label")].map(n=>n.textContent)');
  assert.deepEqual((await onSheet()).filter(t=>/No conductor|→ P1$/.test(t)&&!t.startsWith('14/')),[]);assert.ok((await onSheet()).includes('Wire and splice by hand'));await shot('hand-part');

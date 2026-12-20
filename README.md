@@ -90,6 +90,12 @@ The planner first tries to add to the wiring in place. If that cannot work, it p
 
 It swaps switches for other switch types and a receptacle for a GFCI. It does not move devices or buy extra ones for you. Loose connectors must be replaced with box splices first.
 
+## Sound and effects
+
+Switches click, lights flicker on and a tripped breaker throws sparks. A receptacle box carries a badge: a green bolt when it has power, grey when it does not. When a switch turns a receptacle on or off, the message bar says so. Turn sound off or on from the menu. Effects are skipped when the phone asks for reduced motion.
+
+With the Cable tool, put a finger on a box and drag to the next one. The cable hangs and swings as you pull it, and the box under your finger is marked. Let go there to lay the cable. Let go on bare wall and it springs back, then waits for you to tap or drag to its other end. Tapping two boxes still works. The effects only draw; the cable that is laid is the same as tapping would lay.
+
 ## Editing and saving
 
 Tap a library part and then a board location, or drag from the library on desktop. Drag a placed part, or choose Move, tap a component and tap its destination. The inspector supports rotation, duplication and removal. Use Settings to rename a project, resize the board or set the grid spacing. Drag empty wall to pan, pinch or scroll to zoom and tap Fit to recenter. Tap a cable to see which ends are still loose, redraw its bends or change the wires inside it.
@@ -127,6 +133,7 @@ Run `node --test tests/circuit.test.cjs` for deterministic network and persisten
 - **junction.js** gathers, releases, caps and uncaps conductors, and finds where a cable enters the box. **coach.js** works out the next hint from the board.
 - **runs.js** defines the boxes and their knockouts, and lays each cable in its own lane. Runs are derived from the layout and never saved.
 - **engine.js** builds electrical nets, evaluates breaker and load behavior, and grades circuit requirements across switch states. Add a component rule here alongside deterministic tests before exposing it in the inventory.
+- **fx.js** holds sounds, sparks, the receptacle glow and the cable you drag. It only draws, and any failure in it is ignored.
 - **planner.js** reads what existing wiring does, diagnoses a request, and plans the smallest tested change to a wired wall. Add a check to `diagnose`, or a device swap to `repairs`, to cover a new part. **planui.js** shows groups, problems and plans.
 - **solver.js** constructs supported templates and defines practice assignments. Extend both assignment definitions and validator expectations when introducing a new exam.
 - **xray.js** works out the current in every conductor and draws the X-ray view.
