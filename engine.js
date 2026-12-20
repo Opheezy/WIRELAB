@@ -2,11 +2,11 @@ function evaluate(b,states={},energized=b.power&&!b.tripped&&!b.breakerOpen){
  const parent=new Map(),find=k=>{while(parent.has(k))k=parent.get(k);return k},join=(a,z)=>{a=find(a);z=find(z);if(a!==z)parent.set(z,a)};
  const issues=[],unsupported=[],loads={},sources=b.parts.filter(p=>p.type==='panel');
  for(const r of b.routes)for(const c of r.cores){let open=false;
- for(const k of ['a','z']){const p=partOf(b,r[k]);if(p?.type!=='jbox'||committed(b,r,c,k))continue;open=true;issues.push(p.id+' · '+c.color.toLowerCase()+' conductor from '+r[k==='a'?'z':'a']+(c[k]?' is in '+c[k]+', which has no seated cap':' is loose'))}
+ for(const k of ['a','z']){const p=partOf(b,r[k]);if(!p||committed(b,r,c,k)||(!c[k]&&p.type!=='jbox'))continue;open=true;issues.push(p.id+' · '+c.color.toLowerCase()+' conductor from '+r[k==='a'?'z':'a']+(c[k]?' is in '+c[k]+', which has no seated cap':' is loose'))}
  if(['a','z'].some(k=>!c[k]&&partOf(b,r[k])?.type!=='jbox')){issues.push(r.a+' → '+r.z+' · loose '+c.color.toLowerCase()+' conductor');open=true}
  if(open)continue;
  const ok=['a','z'].every(k=>{const p=partOf(b,r[k]);return p&&terminalsOf(p).includes(c[k])});if(!ok){issues.push('Invalid terminal on '+r.a+' → '+r.z);continue}join(committed(b,r,c,'a'),committed(b,r,c,'z'))}
- for(const p of b.parts)if(p.type==='jbox')for(const s of p.splices)if(s.tight&&partEnds(b,p.id).filter(e=>e.c[e.k]===s.id).length<2)issues.push(p.id+' · '+s.id+' holds only one conductor');
+ for(const p of b.parts)for(const s of splicesOf(p))if(s.tight&&partEnds(b,p.id).filter(e=>e.c[e.k]===s.id).length<2)issues.push(p.id+' · '+s.id+' holds only one conductor');
  for(const p of b.parts)if(p.type==='switch'&&(states[p.id]??p.on))join(key(p.id,'A'),key(p.id,'B'));
  if(sources.length!==1){unsupported.push('Exactly one breaker panel is required');return {issues,unsupported,loads,short:false}}
  const net=(p,t)=>find(key(p.id,t)),src=sources[0],l=net(src,'L'),n=net(src,'N'),g=net(src,'G'),short=l===n||l===g;

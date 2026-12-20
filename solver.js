@@ -1,7 +1,7 @@
 function solve(original){
  const b=clone(original),panels=b.parts.filter(p=>p.type==='panel');if(panels.length!==1)throw Error('Place exactly one breaker panel.');
  if(b.parts.some(p=>p.type==='splice'))throw Error('Automatic routing supports boards without custom splices.');
- const src=panels[0].id;const boxes=b.parts.filter(p=>p.type==='jbox');if(boxes.length>1)throw Error('Automatic routing supports one junction box.');b.routes=[];b.power=false;b.tripped=false;b.breakerOpen=false;
+ const src=panels[0].id;const boxes=b.parts.filter(p=>p.type==='jbox');if(boxes.length>1)throw Error('Automatic routing supports one junction box.');b.routes=[];for(const p of b.parts)if(p.splices)p.splices=[];b.power=false;b.tripped=false;b.breakerOpen=false;
  function link(a,z,pairs){let r=cable(b,a,z,[],pairs.map(p=>p[2]));r.cores.forEach((c,i)=>Object.assign(c,{a:pairs[i][0],z:pairs[i][1]}))}
  if(boxes.length)solveThroughBox(b,src,boxes[0]);else{
  for(const s of b.parts.filter(p=>p.type==='switch'))link(src,s.id,[['L','A','Black'],['G','G','Green']]);

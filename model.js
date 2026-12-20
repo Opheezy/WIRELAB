@@ -24,12 +24,14 @@ function partEnds(b,id){const out=[];for(const r of b.routes)for(const k of ['a'
 function committed(b,r,c,k){
  if(!c[k])return '';
  const p=partOf(b,r[k]);
- if(p?.type==='jbox'){const s=p.splices.find(s=>s.id===c[k]);return s?.tight?key(p.id,s.id):''}
- return key(r[k],c[k])
+ if(!p||TYPES[p.type].includes(c[k]))return key(r[k],c[k]);
+ const s=splicesOf(p).find(s=>s.id===c[k]);return s?.tight?key(p.id,s.id):''
 }
-const terminalsOf=p=>p.type==='jbox'?p.splices.map(s=>s.id):TYPES[p.type];
+// Any device has room for capped splices beside its terminals. A junction box has only splices.
+const splicesOf=p=>p?.splices||[];
+const terminalsOf=p=>[...TYPES[p.type],...splicesOf(p).map(s=>s.id)];
 // Drops groups that deleted cables or released ends have emptied. An uncapped group needs two ends.
-function tidyBoxes(b){for(const p of b.parts)if(p.type==='jbox'){const ends=partEnds(b,p.id);p.splices=p.splices.filter(s=>{const m=ends.filter(e=>e.c[e.k]===s.id);if(m.length>=(s.tight?1:2))return true;m.forEach(e=>e.c[e.k]='');return false})}}
+function tidyBoxes(b){for(const p of b.parts)if(p.splices){const ends=partEnds(b,p.id);p.splices=p.splices.filter(s=>{const m=ends.filter(e=>e.c[e.k]===s.id);if(m.length>=(s.tight?1:2))return true;m.forEach(e=>e.c[e.k]='');return false})}}
 // v1 -> v2: conductors gain stable IDs and junction boxes become available. Wiring is unchanged.
 function migrate(b){
  if(b?.version!==1||!Array.isArray(b.routes))return b;
@@ -39,10 +41,10 @@ function migrate(b){
 }
 function checkFile(b){migrate(b);if(b?.version!==VERSION||typeof b.id!=='string'||typeof b.name!=='string'||!Array.isArray(b.parts)||!Array.isArray(b.routes)||!b.requirements||typeof b.requirements!=='object'||![b.width,b.height,b.grid].every(n=>Number.isFinite(n)&&n>=0)||b.width<200||b.height<200)throw Error('Invalid project format');
  let ids=new Set();for(const p of b.parts){if(!Object.hasOwn(TYPES,p.type)||!/^\w+$/.test(p.id)||ids.has(p.id)||![p.x,p.y,p.angle].every(Number.isFinite))throw Error('Invalid component');ids.add(p.id);
-  if(p.type==='jbox'){const seen=new Set(),slots=new Set();if(typeof p.open!=='boolean'||!Array.isArray(p.splices)||!p.splices.every(s=>{const ok=s&&/^W\d+$/.test(s.id)&&!seen.has(s.id)&&Number.isInteger(s.slot)&&s.slot>=0&&s.slot<100&&!slots.has(s.slot)&&(s.cap===null||Object.hasOwn(CAPS,s.cap))&&typeof s.tight==='boolean'&&(!s.tight||s.cap);seen.add(s?.id);slots.add(s?.slot);return ok}))throw Error('Invalid junction box')}}
+  if(p.type==='jbox'||p.splices!==undefined){const seen=new Set(),slots=new Set();if((p.type==='jbox'&&typeof p.open!=='boolean')||p.type==='splice'||!Array.isArray(p.splices)||!p.splices.every(s=>{const ok=s&&/^W\d+$/.test(s.id)&&!seen.has(s.id)&&Number.isInteger(s.slot)&&s.slot>=0&&s.slot<100&&!slots.has(s.slot)&&(s.cap===null||Object.hasOwn(CAPS,s.cap))&&typeof s.tight==='boolean'&&(!s.tight||s.cap);seen.add(s?.id);slots.add(s?.slot);return ok}))throw Error('Invalid splices on '+p.id)}}
  const routes=new Set();
  for(const r of b.routes){const cores=new Set();if(typeof r.id!=='string'||!r.id||routes.has(r.id)||!ids.has(r.a)||!ids.has(r.z)||!Array.isArray(r.bends)||!r.bends.every(v=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite))||!Array.isArray(r.cores)||!r.cores.every(c=>{const ok=typeof c.id==='string'&&c.id&&!cores.has(c.id)&&['Black','White','Green','Red'].includes(c.color)&&['a','z'].every(k=>c[k]===''||terminalsOf(partOf(b,r[k])).includes(c[k]));cores.add(c.id);return ok}))throw Error('Invalid cable');routes.add(r.id)}
- for(const p of b.parts)if(p.type==='jbox')for(const s of p.splices){const n=partEnds(b,p.id).filter(e=>e.c[e.k]===s.id).length;if(n<(s.tight?1:2)||(s.cap&&n>CAPS[s.cap].max))throw Error('Invalid splice')}
+ for(const p of b.parts)for(const s of splicesOf(p)){const n=partEnds(b,p.id).filter(e=>e.c[e.k]===s.id).length;if(n<(s.tight?1:2)||(s.cap&&n>CAPS[s.cap].max))throw Error('Invalid splice')}
  return b}
 // The storage key predates the v2 format and stays the same so existing projects are found.
 const storage={all:()=>JSON.parse(localStorage.getItem('wirelab.projects.v1')||'[]').map(migrate),save(b){let all=this.all().filter(x=>x.id!==b.id);localStorage.setItem('wirelab.projects.v1',JSON.stringify([...all,b]));localStorage.setItem('wirelab.active',b.id)},remove(id){localStorage.setItem('wirelab.projects.v1',JSON.stringify(this.all().filter(x=>x.id!==id)))}};

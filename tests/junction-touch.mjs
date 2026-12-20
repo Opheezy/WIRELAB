@@ -38,6 +38,7 @@ try{
  const circle=async(c,r,turns,finish='touchEnd')=>{const n=Math.ceil(Math.abs(turns)*24),at=i=>[c[0]+r*Math.cos(2*Math.PI*turns*i/n),c[1]+r*Math.sin(2*Math.PI*turns*i/n)];await T('touchStart',at(0));for(let i=1;i<=n;i++){await T('touchMove',at(i));await wait(8)}await T(finish);await wait(80)};
  const nets=()=>js('JSON.stringify(b.routes.map(r=>r.cores.map(c=>[committed(b,r,c,"a"),committed(b,r,c,"z")])))');
  const lit=()=>js('evaluate(b).loads.L1');
+ const splices1=()=>js('splicesOf(partOf(b,"S1")).map(s=>s.id+":"+s.cap+":"+s.tight).join()');
  const splices=()=>js('partOf(b,"JB1").splices.map(s=>s.id+":"+s.cap+":"+s.tight).join()');
 
  await call('Runtime.enable');await call('Page.enable');await size(390,844);await call('Emulation.setTouchEmulationEnabled',{enabled:true});
@@ -143,10 +144,26 @@ try{
   assert.ok(await js('(()=>{const t=$("tray").getBoundingClientRect();return [...$("tray").querySelectorAll("button,#dial")].every(n=>{const r=n.getBoundingClientRect();return r.bottom<=t.bottom+1&&r.right<=t.right+1})})()'),'tray overflow '+w);
   await shot('size-'+w+'x'+h);await circle(await spot('$("dial")'),38,.85);assert.equal(await splices(),'W1:orange:true')
  }
+ // Neutrals passing through a switch can be capped beside its terminals.
+ const through=`(()=>{const n=board('Through',false);add(n,'panel',120,300);add(n,'switch',120,120);add(n,'light',500,120);n.requirements.L1='S1';const p=cable(n,'P1','S1'),l=cable(n,'S1','L1');[['L','A'],['N',''],['G','G']].forEach(([a,z],i)=>Object.assign(p.cores[i],{a,z}));[['B','L'],['','N'],['G','G']].forEach(([a,z],i)=>Object.assign(l.cores[i],{a,z}));n.power=true;partOf(n,'S1').on=true;activate(n);openBench('S1')})()`;
+ for(const [w,h] of [[390,844],[390,664],[320,568]]){
+  await size(w,h);await js(through);await wait(150);assert.equal(await lit(),false);await shot('device-'+w+'x'+h+'-loose');
+  const p=await end('P1','White'),l=await end('L1','White'),start=await nets();
+  hold=await drag(p,await tipOf(l));assert.equal(hold.aim,'White L1');assert.equal(await splices1(),'W1:null:false');assert.equal(await nets(),start);
+  await button('orange');await circle(await spot('$("dial")'),38,.85);assert.equal(await lit(),true);await shot('device-'+w+'x'+h+'-capped');
+  await tap(await spot('$("benchundo")'));assert.equal(await lit(),false);await tap(await spot('$("benchredo")'));assert.equal(await lit(),true);
+  // Terminals still take and give up wires beside the splice.
+  const hot=await end('P1','Black');await drag(hot,await toClient('view.spots.B'));assert.equal(await js(`getEnd(b,'S1',${JSON.stringify(hot)}).c.z`),'B');await drag(hot,await toClient('view.spots.A'));assert.equal(await lit(),true)
+ }
+ // Tapping works too, and a cable on every side still leaves room.
+ await js(through);await tap(await tipOf(await end('P1','White')));await tap(await tipOf(await end('L1','White')));await button('orange');await button('Tighten cap');assert.equal(await lit(),true);
+ await js('closeBench();add(b,"light",120,40);cable(b,"L2","S1");openBench("S1")');await wait(100);await shot('device-crowded');
+ assert.ok(await js('Object.values(view.homes).every(h=>Object.entries(view.spots).every(([t,s])=>Math.hypot(h.x-s.x,h.y-s.y)>44))'));
+
  // 12. A v1 project left in storage by the prototype opens and upgrades.
  await js(`(()=>{closeBench();const o=assignment('Practical exam');const s=solve(o);s.version=1;s.id='legacy';s.name='Old wall';s.routes.forEach(r=>r.cores.forEach(c=>delete c.id));localStorage.setItem('wirelab.projects.v1',JSON.stringify([s]));localStorage.setItem('wirelab.active','legacy');})()`);
  await call('Page.reload');await wait(400);await ready();assert.equal(await js('b.name+b.version+validate(b).pass'),'Old wall2true');
 
  assert.deepEqual(exceptions,[]);assert.deepEqual(bad,[]);
- console.log('PASS: guided build, terminals, loose/canceled/missed drags, drag and tap splicing, dial and on-cap twist, partial twist, power and switch, undo/redo, reload match, cap removal, troubleshooting, 390/360/320px layouts, v1 upgrade');ws.close()
+ console.log('PASS: guided build, terminals, loose/canceled/missed drags, drag and tap splicing, dial and on-cap twist, partial twist, power and switch, undo/redo, reload match, cap removal, troubleshooting, splices inside a switch, 390/360/320px layouts, v1 upgrade');ws.close()
 }finally{clearTimeout(timer);proc.kill();server.closeAllConnections();server.close()}

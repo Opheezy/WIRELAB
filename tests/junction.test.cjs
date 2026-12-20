@@ -31,6 +31,17 @@ check('The solver wires through one box and passes the same test','const b=assig
 check('Troubleshooting has exactly one loose end and a dark lamp','const b=assignment("Troubleshooting","junction-box"),loose=partEnds(b,"JB1").filter(e=>!e.c[e.k]);checkFile(b);return loose.length===1&&b.power&&partOf(b,"S1").on&&!evaluate(b).loads.L1');
 check('Bypassing the box does not pass the exercise','const b=wired();b.exercise="";const direct=solve(Object.assign(clone(b),{parts:b.parts.filter(p=>p.type!=="jbox"),routes:[]}));direct.exercise="junction-box";const jb=add(direct,"jbox",300,200);return validate(direct).errors.includes("Feed L1 through the junction box")');
 
+// P1 feeds S1, and S1 feeds L1, so the neutral passes through the switch box.
+run(`const through=()=>{const b=board('Through',false);add(b,'panel',100,200);add(b,'switch',300,200);add(b,'light',500,200);b.requirements.L1='S1';
+ const p=cable(b,'P1','S1'),l=cable(b,'S1','L1');[['L','A'],['N',''],['G','G']].forEach(([a,z],i)=>Object.assign(p.cores[i],{a,z}));[['B','L'],['','N'],['G','G']].forEach(([a,z],i)=>Object.assign(l.cores[i],{a,z}));return b};
+ const whites=b=>partEnds(b,'S1').filter(e=>e.c.color==='White').map(e=>e.ref);
+ const capWhites=b=>{const s=gatherEnds(b,'S1',...whites(b));chooseCap(b,'S1',s.id,'orange');tightenCap(b,'S1',s.id);return s.id}`);
+check('Neutrals capped inside a switch complete the light circuit','const b=through(),before=lit(b);capWhites(b);checkFile(b);return !before&&lit(b)&&!lit(b,false)&&validate(b).pass');
+check('A device splice does nothing until capped and stays clear of the terminals','const b=through(),s=gatherEnds(b,"S1",...whites(b));const open=lit(b);chooseCap(b,"S1",s.id,"orange");const ready=lit(b);tightenCap(b,"S1",s.id);return !open&&!ready&&lit(b)&&!evaluate(b,{S1:true},true).short&&validate(b).errors.length===0');
+check('A wire capped in a device cannot also be moved to a terminal','const b=through();capWhites(b);const before=JSON.stringify(b);try{attachEnd(b,"S1",whites(b)[0],"A");return false}catch{return JSON.stringify(b)===before}');
+check('Device splices survive export and appear in the schematic','const b=through(),n=b=>(schematic(b).match(/data-route/g)||[]).length,open=n(b);capWhites(b);const copy=checkFile(JSON.parse(JSON.stringify(b)));return lit(copy)&&open===4&&n(copy)===6');
+check('The solver starts clean on a wall with device splices','const b=through();capWhites(b);const s=solve(b);checkFile(s);return validate(s).pass&&splicesOf(partOf(s,"S1")).length===0');
+
 // Plays the exercise by doing only what each hint asks.
 function follow(setup,limit){return run(`(()=>{let b=${setup};const seen=[];
  for(let n=0;n<${limit};n++){const s=nextStep(b);seen.push(s.text);if(s.done)return {done:true,seen,pass:validate(b).pass};let m;

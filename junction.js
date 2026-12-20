@@ -1,4 +1,4 @@
-// Junction box operations. Every function edits the board it is given and throws a readable
+// Splicing inside junction boxes and devices. Every function edits the board it is given and throws a readable
 // message, leaving the board unchanged, when the step is not possible.
 const BOX={w:76,h:56};
 const getSplice=(b,boxId,id)=>partOf(b,boxId)?.splices?.find(s=>s.id===id);
@@ -11,7 +11,8 @@ function gatherEnds(b,boxId,refA,refB){
  const box=partOf(b,boxId),x=unlocked(b,boxId,getEnd(b,boxId,refA)),y=unlocked(b,boxId,getEnd(b,boxId,refB));
  if(refA===refB)throw Error('Choose a second conductor.');
  if(y.c[y.k])return joinGroup(b,boxId,refA,y.c[y.k]);
- let n=1,slot=0;while(box.splices.some(s=>s.id==='W'+n))n++;while(box.splices.some(s=>s.slot===slot))slot++;
+ if(box.type==='splice')throw Error('Use the J terminal on this connector.');
+ box.splices??=[];let n=1,slot=0;while(box.splices.some(s=>s.id==='W'+n))n++;while(box.splices.some(s=>s.slot===slot))slot++;
  const s={id:'W'+n,slot,cap:null,tight:false};box.splices.push(s);x.c[x.k]=y.c[y.k]=s.id;tidyBoxes(b);return s
 }
 function joinGroup(b,boxId,ref,id){
@@ -21,7 +22,7 @@ function joinGroup(b,boxId,ref,id){
  e.c[e.k]=id;if(s.cap&&spliceEnds(b,boxId,id).length>CAPS[s.cap].max)s.cap=null;tidyBoxes(b);return s
 }
 function releaseEnd(b,partId,ref){const e=unlocked(b,partId,getEnd(b,partId,ref));e.c[e.k]='';tidyBoxes(b)}
-function attachEnd(b,partId,ref,terminal){if(!TYPES[partOf(b,partId).type].includes(terminal))throw Error('No such terminal.');const e=getEnd(b,partId,ref);e.c[e.k]=terminal}
+function attachEnd(b,partId,ref,terminal){if(!TYPES[partOf(b,partId).type].includes(terminal))throw Error('No such terminal.');const e=unlocked(b,partId,getEnd(b,partId,ref));e.c[e.k]=terminal;tidyBoxes(b)}
 function chooseCap(b,boxId,id,cap){
  const s=getSplice(b,boxId,id),n=spliceEnds(b,boxId,id).length;
  if(s.tight)throw Error('This cap is already seated.');

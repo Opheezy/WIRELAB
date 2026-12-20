@@ -26,6 +26,8 @@ Open the workshop menu, choose **Guided practice**, then **Wire a light through 
 4. Choose a cap that holds that many wires, then circle clockwise on the dial or on the cap itself. Three quarters of a turn seats it. **Tighten cap** does the same with one tap. A green check marks a finished splice.
 5. Close the lid, turn on power and tap S1. Power, switches and lights are also live at the top of the open box.
 
+Switches, lights, receptacles and the panel have room for splices too. Open one with **Wire and splice by hand** and cap wires that pass through it, such as the neutrals in a switch box.
+
 You can tap one end and then another instead of dragging. A seated cap locks its wires. Circle counter-clockwise, or use **Remove cap**, to take it off. Undo covers wiring and layout. It skips power, switches, breakers and lids, so one undo after a test takes off the last cap.
 
 ## Editing and saving
