@@ -12,7 +12,7 @@ const server=createServer(async(req,res)=>{try{if(!req.url.startsWith(prefix))th
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const exe=process.env.WIRELAB_BROWSER||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const proc=spawn(exe,[...(process.env.WIRELAB_ISOLATED_TEST?['--no-sandbox','--disable-breakpad','--disable-crash-reporter']:[]),'--headless','--disable-gpu','--no-first-run','--disable-extensions','--remote-debugging-port=0','--user-data-dir='+await mkdtemp(join(tmpdir(),'wirelab-')),'about:blank'],{windowsHide:true});
-const timer=setTimeout(()=>{console.error('Timed out');proc.kill();process.exit(1)},240000);
+const timer=setTimeout(()=>{console.error('Timed out');proc.kill();process.exit(1)},420000);
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 try{
  const port=await new Promise((resolve,reject)=>{proc.stderr.on('data',c=>{const m=String(c).match(/DevTools listening on ws:\/\/127.0.0.1:(\d+)/);if(m)resolve(m[1])});proc.once('exit',c=>reject(Error('Browser exit '+c)));proc.once('error',reject)});
@@ -27,7 +27,7 @@ try{
  const T=(type,p)=>call('Input.dispatchTouchEvent',{type,touchPoints:p?[{x:p[0],y:p[1],id:1}]:[]});
  const tap=async p=>{await T('touchStart',p);await T('touchEnd');await wait(60)};
  // The visible centre of an element, after checking a finger there would really hit it.
- const settled=()=>js('Promise.allSettled(document.getAnimations().map(a=>a.finished)).then(()=>1)');
+ const settled=()=>js('Promise.allSettled(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished)).then(()=>1)');
  const spot=async expr=>{await settled();const r=await js(`(()=>{const n=${expr};if(!n)return null;n.scrollIntoView?.({block:'nearest',inline:'nearest'});const r=n.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,h=document.elementFromPoint(x,y);return {p:[x,y],hit:!!h&&(n===h||n.contains(h)||h.contains(n)),w:r.width,h:r.height}})()`);assert.ok(r,'missing '+expr);assert.ok(r.hit,'covered: '+expr);return r.p};
  const button=async text=>tap(await spot(`[...document.querySelectorAll('button')].filter(n=>n.offsetParent!==null||n.closest('dialog[open]')).reverse().find(n=>n.textContent.trim().startsWith(${JSON.stringify(text)})&&n.getBoundingClientRect().width)`));
  const end=(from,color)=>js(`view.ends.find(e=>e.other==='${from}'&&e.c.color==='${color}').ref`);
@@ -224,6 +224,31 @@ try{
  await js('openBench("SA3")');await wait(400);const tie=await js('view.ends.find(e=>e.c.color==="Red").ref');await drag(tie,await toClient('({x:view.W/2,y:view.H-90})'));assert.equal(await js('getEnd(b,"SA3",'+JSON.stringify(tie)+').c[getEnd(b,"SA3",'+JSON.stringify(tie)+').k]'),'');
  await button('Press TEST');assert.equal(await loud(),'SA3');assert.match(await js('$("note").textContent'),/stayed quiet/);await shot('smoke-unlinked');await drag(tie,await toClient('view.spots.I'));assert.equal(await loud(),'SA1,SA2,SA3');await js('closeBench();test()');assert.match(await js('body.textContent'),/Passed/);await js('sheet.close()');
  await size(390,844);await js('activate(assignment("Guided practice","single-pole"))');assert.match(await js('$("coach").textContent'),/14\/2 Romex from P1 to S1/);await js('activate(Object.assign(solve(b),{exercise:"single-pole"}))');await shot('box-first');await js('openBench("L1")');await shot('box-bench-light');await js('closeBench()');
+
+ // X-ray: from the whole wall to wires to copper, then a switch, a wire card and a ground fault.
+ {const T2=(type,a,z)=>call('Input.dispatchTouchEvent',{type,touchPoints:a?[{x:a[0],y:a[1],id:1},{x:z[0],y:z[1],id:2}]:[]});
+ const lookNow=()=>js('xrayLook(wall.getScreenCTM().a,fitScale()).stage'),stageBtn=async(t,n)=>{const t0=Date.now();await button(t);for(let i=0;i<40&&await js("xrayMoving");i++)await wait(100);if(Date.now()-t0>2500)console.log("slow glide to "+t+" "+(Date.now()-t0)+" ms, frames "+await js("xrayFrames"));assert.equal(await lookNow(),n,t)};
+ await js(trainer);await js('(()=>{const s=solve(b);s.power=true;s.parts.filter(isSwitch).forEach(p=>p.on=p.type==="switch");activate(s)})()');await wait(100);
+ await tap(await spot('$("xray")'));assert.equal(await js('$("view").value'),'X-ray');assert.equal(await lookNow(),0);assert.equal(await js('document.querySelectorAll(".xray").length'),0);await wait(4600);await shot('xray-1-wall');
+ const r=await js('(()=>{const r=wall.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()');
+ await T2('touchStart',[r[0]-20,r[1]],[r[0]+20,r[1]]);for(let i=1;i<=12;i++){await T2('touchMove',[r[0]-20-i*11,r[1]],[r[0]+20+i*11,r[1]]);await wait(12)}await T2('touchEnd');assert.ok(await lookNow()>=1,'pinching in must open the jacket');await shot('xray-pinched');
+ await tap(await spot('$("fit")'));await wait(1000);assert.equal(await js('camera'),null);
+ await stageBtn('Wires',1);await shot('xray-2-wires');await stageBtn('Copper',2);await shot('xray-3-copper');
+ assert.ok(await js('document.querySelectorAll(".electron.go").length>4&&getComputedStyle(document.querySelector(".electron.go")).animationName==="flow"'));
+ assert.ok(await js('(()=>{const r=$("xpanel").getBoundingClientRect();return r.right<=innerWidth&&$("xpanel").scrollWidth<=r.width})()'));
+ await button('Back and forth');assert.ok(await js('document.querySelectorAll(".electron.sway").length>4&&!document.querySelector(".electron.go")'));await button('Back and forth');
+ const before=await js('JSON.stringify(b.parts.map(p=>[p.x,p.y]))');await T('touchStart',r);await steps(r,[r[0]+60,r[1]+30]);await T('touchEnd');assert.equal(await js('JSON.stringify(b.parts.map(p=>[p.x,p.y]))'),before,'dragging in X-ray pans and never moves parts');
+ await js('closeBench();sheet.close();xrayGo(2,xrayFocus(b,currentFlow(),null))');await wait(1000);
+ const wire=async color=>js('(()=>{const w=wall.getBoundingClientRect();for(const g of [...document.querySelectorAll(".xray [data-core]")]){const r=b.routes.find(r=>r.id===g.dataset.route);if(r.cores.find(c=>c.id===g.dataset.core).color!=="'+color+'")continue;const p=g.lastChild,m=p.getScreenCTM(),n=p.getTotalLength();for(let i=0;i<=n;i+=2){const q=p.getPointAtLength(i).matrixTransform(m);if(q.x<w.left+4||q.x>w.right-4||q.y<w.top+4||q.y>w.bottom-4)continue;if(document.elementFromPoint(q.x,q.y)===p)return [q.x,q.y]}}return null})()');
+ await tap(await wire('Black'));assert.match(await js('$("title").textContent'),/^Black wire · Hot/);assert.match(await js('body.textContent'),/electrons move from P1 to R1/);await shot('xray-card');await js('sheet.close()');
+ await tap(await wire('White'));assert.match(await js('body.textContent'),/electrons move from R1 to P1/);await js('sheet.close()');
+ const kept=await js('JSON.stringify(b)');await tap(await wire('Green'));await button('Show a hot wire');await wait(1100);assert.match(await js('$("xpanel").textContent'),/Green carries the surge/);await shot('xray-fault');await wait(6300);assert.equal(await js('XRAY.fault'),'');assert.equal(await js('JSON.stringify(b)'),kept);
+ await js('(()=>{const p=partOf(b,"S5");xrayGo(2,[p.x,p.y])})()');await wait(1000);await shot('xray-switch-on');const sw=()=>js('(()=>{const p=partOf(b,"S5"),q=wall.createSVGPoint();q.x=p.x;q.y=p.y;const m=q.matrixTransform(wall.getScreenCTM());return [m.x,m.y]})()');
+ const run5=()=>js('Math.abs(currentFlow().works.L4||0)');assert.ok(await run5()>0);await tap(await sw());assert.equal(await run5(),0);await shot('xray-switch-off');await tap(await sw());
+ await js('(()=>{const p=partOf(b,"L4");xrayGo(2,[p.x,p.y])})()');await wait(1000);await shot('xray-light');await js('(()=>{const p=partOf(b,"P1");xrayGo(1,[p.x,p.y])})()');await wait(1000);await shot('xray-panel');
+ for(const [w,h] of [[320,568],[844,390],[1280,800]]){await size(w,h);await wait(150);for(const [t,n] of [['Wall',0],['Wires',1],['Copper',2]]){await stageBtn(t,n);await shot('xray-'+w+'-'+n)}assert.ok(await js('wall.getBoundingClientRect().height')>=h*.3,'X-ray wall at '+w);assert.ok(await js('document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight'))}
+ console.log('X-ray redraw '+await js('(()=>{const t=performance.now();for(let i=0;i<10;i++)drawWall();return ((performance.now()-t)/10).toFixed(1)})()')+' ms');
+ await size(390,844);await tap(await spot('$("xray")'));assert.equal(await js('$("view").value+!!document.querySelector(".xray")+getComputedStyle($("parts")).display'),'Physical wallfalseflex')}
 
  // 12. A v1 project left in storage by the prototype opens and upgrades.
  await js(`(()=>{closeBench();const o=assignment('Practical exam');const s=solve(o);s.version=1;s.id='legacy';s.name='Old wall';s.routes.forEach(r=>r.cores.forEach(c=>delete c.id));localStorage.setItem('wirelab.projects.v1',JSON.stringify([s]));localStorage.setItem('wirelab.active','legacy');})()`);

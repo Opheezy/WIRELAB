@@ -10,7 +10,7 @@ function evaluate(b,states={},energized=b.power&&!b.tripped&&!b.breakerOpen){
  const isOn=p=>states[p.id]??p.on,locked=new Set(),pairs=off=>b.parts.filter(p=>!off.has(p.id)).flatMap(p=>contacts(p,isOn(p)).map(c=>c.map(t=>key(p.id,t))));
  const nets=off=>{const parent=new Map(),find=k=>{while(parent.has(k))k=parent.get(k);return k};for(let [a,z] of [...links,...pairs(off)]){a=find(a);z=find(z);if(a!==z)parent.set(z,a)}return find};
  let find=nets(locked);
- if(sources.length!==1){unsupported.push('Exactly one breaker panel is required');return {issues,unsupported,loads,circuits,faults,sounding,groups:[],short:false}}
+ if(sources.length!==1){unsupported.push('Exactly one breaker panel is required');return {issues,unsupported,loads,circuits,faults,sounding,groups:[],joined:[],short:false}}
  const net=(p,t)=>find(key(p.id,t)),src=sources[0],hots=hotsOf(src),gfcis=b.parts.filter(p=>p.type==='gfci'&&isOn(p));
  // A GFCI fed on its LOAD terminals will not set, so nothing passes through it.
  for(const g of gfcis){const f=nets(new Set([...locked,g.id])),hot=t=>hots.some(h=>f(key(src.id,h))===f(key(g.id,t)));if(hot('LH')&&!hot('L'))locked.add(g.id)}
@@ -39,7 +39,7 @@ function evaluate(b,states={},energized=b.power&&!b.tripped&&!b.breakerOpen){
   const why=f(key(g.id,'LN'))===f(key(src.id,'G'))?'a neutral touches ground after it':!past(g,'LH')||!past(g,'LN')?'a LOAD wire is also tied to the wiring ahead of it':split?split.id+' needs both its hot and its neutral from the LOAD side':'';
   if(why){faults.push({id:g.id,why});issues.push(g.id+' · will trip because '+why)}}
  if(hots.length>1&&!short)neutralIssues(b,src,pairs(locked),links,circuits).forEach(m=>issues.push(m));
- return {issues,unsupported,loads,circuits,faults,sounding,groups,short}
+ return {issues,unsupported,loads,circuits,faults,sounding,groups,joined:pairs(locked),short}
  // Alarms whose signal wires meet. Smoke at one (its `on`) sounds every powered alarm in its group.
  function alarmGroups(){
   const found=new Map();

@@ -56,6 +56,14 @@ Test fails alarms that are not all interconnected, a signal wire tied to hot, ne
 
 The ground lands on the box. Battery backup and where alarms are required are not modeled.
 
+## X-ray
+
+Tap **X-ray**, then pinch or scroll to zoom in, or use **Wall**, **Wires** and **Copper**. At first the wall looks normal. Closer, the jackets and covers clear to show the colored wires running from terminal to terminal. Closer still, the insulation opens to show copper with electrons moving in it. Tap a wire to see its job, what it is doing now, and why its color matters. A ground wire can show what happens when a hot wire touches metal.
+
+The current is worked out from the board's own wiring, so opening a switch stops the electrons, and a live wire with no current still glows. Faster dots mean more current. Each light and receptacle draws its VA from the board rules. Turn off **Outlets in use** to see receptacles with nothing plugged in.
+
+House wiring is AC. The usual picture shows one half of a cycle, when electrons leave on the hot and return on the neutral. **Back and forth (AC)** shows them reversing. Electron size, number and speed are not to scale. The ground fault is an illustration and does not change the board.
+
 ## Boxes and cable runs
 
 Every device is mounted in its box. Lights, smoke alarms and pass-throughs use a steel octagon box. Each switch and receptacle uses a single-gang box. Knockouts line the rim of each box, and a cable enters through a free one with a clamp. Runs keep to their own lanes, go around other boxes and follow any bends you tap. Where two must cross, one is drawn clearly over the other. **Cables** view shows the empty boxes for planning a rough-in. Sharing one 2-, 3- or 4-gang box between devices is not modeled yet.
@@ -95,7 +103,7 @@ The solver handles always-powered loads, groups controlled by one single-pole sw
 
 Each splice in a junction box is its own net and joins wires only while its cap is seated. The box itself joins nothing, and bonding of a metal box is not modeled. Cap wire counts are practice values, not manufacturer ratings. Romex names set the wires in a cable. Gauge and ampacity are not checked. The solver can route through junction boxes. Box fill is a planning estimate from the board rules, shown in Test as a note. Knockout counts are not checked.
 
-The model excludes current, impedance, voltage drop, series-load behavior, overload trips, separate breaker trips, multiwire branch circuits, arc-fault protection, GFCI breakers, two-pole and fused disconnects, GFCI behavior on an open neutral, split duplex devices, conduit capacity, terminal capacity, wire sizing and code compliance. The schematic is a terminal connection drawing. Its conductor paths may overlap. Two cables may land on one terminal, where a real device might need a pigtail. Only one source is supported. Fully wired custom splice networks can be tested manually. Custom constraints and free-text blueprint interpretation are outside the solver.
+The model excludes measured current (X-ray shows an estimate from planning loads), impedance, voltage drop, series-load behavior, overload trips, separate breaker trips, multiwire branch circuits, arc-fault protection, GFCI breakers, two-pole and fused disconnects, GFCI behavior on an open neutral, split duplex devices, conduit capacity, terminal capacity, wire sizing and code compliance. The schematic is a terminal connection drawing. Its conductor paths may overlap. Two cables may land on one terminal, where a real device might need a pigtail. Only one source is supported. Fully wired custom splice networks can be tested manually. Custom constraints and free-text blueprint interpretation are outside the solver.
 
 **Passing a simulated test does not establish installation safety or code compliance. Real installations require inspection and approval by a qualified instructor or professional before energizing.**
 
@@ -110,6 +118,7 @@ Run `node --test tests/circuit.test.cjs` for deterministic network and persisten
 - **runs.js** defines the boxes and their knockouts, and lays each cable in its own lane. Runs are derived from the layout and never saved.
 - **engine.js** builds electrical nets, evaluates breaker and load behavior, and grades circuit requirements across switch states. Add a component rule here alongside deterministic tests before exposing it in the inventory.
 - **solver.js** constructs supported templates and defines practice assignments. Extend both assignment definitions and validator expectations when introducing a new exam.
+- **xray.js** works out the current in every conductor and draws the X-ray view.
 - **render.js** draws components and orthogonal routes. **schematic.js** derives the terminal diagram from the same conductors.
 - **interaction.js** handles pointer gestures, placement and routing. **app.js** coordinates the interface, project history, previews and tools. **terminals.js** handles terminal-first wiring. **bench.js** is the close-up view with its drag and twist gestures.
 
