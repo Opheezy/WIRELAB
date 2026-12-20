@@ -33,7 +33,7 @@ function solveThroughBox(b,src,box){
 }
 // Junction box exercise. stage 'splice' starts with every cable routed and landed at its device.
 function boxAssignment(mode,stage){
- let b=board('Light through a junction box',false);Object.assign(b,{width:460,height:600,mode,exercise:'junction-box'});
+ let b=board('Light through a box',false);Object.assign(b,{width:460,height:600,mode,exercise:'junction-box'});
  add(b,'panel',80,200);const l=add(b,'light',380,200),s=add(b,'switch',230,440);b.requirements[l.id]=s.id;
  if(mode!=='Troubleshooting'&&stage!=='splice')return b;
  const name=b.name,box=add(b,'jbox',230,200);b=solve(b);b.name=name;

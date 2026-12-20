@@ -93,7 +93,7 @@ function spliceArt(s){
 }
 function terminalArt(t){
  const {x,y,w}=view.spots[t];
- return `<g class="terminal" data-terminal="${t}" transform="translate(${x},${y})" role="button" tabindex="0" aria-label="Terminal ${terminalLabel(view.p.type,t)}"><rect class="hit" x="${-w/2-3}" y="-42" width="${w+6}" height="80"/><rect x="${-w/2}" y="-21" width="${w}" height="42" rx="8" class="plate"/><circle r="14" fill="${t==='G'?'#3f8f61':t==='N'?'#c3c8c6':['C','A1','A2'].includes(t)&&view.p.type!=='switch'?'#4a5052':'#c99a4b'}" stroke="#262d2e" stroke-width="2"/><path d="M-8 4L8 -4" stroke="#262d2e" stroke-width="3"/>${tagText(0,-32,terminalLabel(view.p.type,t))}</g>`
+ return `<g class="terminal" data-terminal="${t}" transform="translate(${x},${y})" role="button" tabindex="0" aria-label="Terminal ${terminalLabel(view.p.type,t)}"><rect class="hit" x="${-w/2-3}" y="-42" width="${w+6}" height="80"/><rect x="${-w/2}" y="-21" width="${w}" height="42" rx="8" class="plate"/><circle r="14" fill="${t==='G'?'#3f8f61':t==='N'?'#c3c8c6':['C','A1','A2'].includes(t)&&view.p.type!=='switch'?'#4a5052':'#c99a4b'}" stroke="#262d2e" stroke-width="2"/><path d="M-8 4L8 -4" stroke="#262d2e" stroke-width="3"/>${tagText(0,view.low?33:-32,terminalLabel(view.p.type,t))}</g>`
 }
 function renderBench(){
  if(!bench.open)return;

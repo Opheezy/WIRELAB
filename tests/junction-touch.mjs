@@ -7,12 +7,12 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
 const root=new URL('../',import.meta.url),prefix='/practice-repo/',bad=[],shots=process.env.WIRELAB_SHOTS;
-const types={js:'text/javascript',css:'text/css',svg:'image/svg+xml',html:'text/html'};
+const types={js:'text/javascript',css:'text/css',svg:'image/svg+xml',html:'text/html',png:'image/png'};
 const server=createServer(async(req,res)=>{try{if(!req.url.startsWith(prefix))throw Error();const f=req.url.slice(prefix.length)||'index.html',data=await readFile(new URL(f,root));res.setHeader('Content-Type',types[f.split('.').pop()]||'application/json');res.end(data)}catch{bad.push(req.url);res.writeHead(404).end()}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const exe=process.env.WIRELAB_BROWSER||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const proc=spawn(exe,[...(process.env.WIRELAB_ISOLATED_TEST?['--no-sandbox','--disable-breakpad','--disable-crash-reporter']:[]),'--headless','--disable-gpu','--no-first-run','--disable-extensions','--remote-debugging-port=0','--user-data-dir='+await mkdtemp(join(tmpdir(),'wirelab-')),'about:blank'],{windowsHide:true});
-const timer=setTimeout(()=>{console.error('Timed out');proc.kill();process.exit(1)},150000);
+const timer=setTimeout(()=>{console.error('Timed out');proc.kill();process.exit(1)},240000);
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 try{
  const port=await new Promise((resolve,reject)=>{proc.stderr.on('data',c=>{const m=String(c).match(/DevTools listening on ws:\/\/127.0.0.1:(\d+)/);if(m)resolve(m[1])});proc.once('exit',c=>reject(Error('Browser exit '+c)));proc.once('error',reject)});
@@ -27,10 +27,11 @@ try{
  const T=(type,p)=>call('Input.dispatchTouchEvent',{type,touchPoints:p?[{x:p[0],y:p[1],id:1}]:[]});
  const tap=async p=>{await T('touchStart',p);await T('touchEnd');await wait(60)};
  // The visible centre of an element, after checking a finger there would really hit it.
- const spot=async expr=>{const r=await js(`(()=>{const n=${expr};if(!n)return null;n.scrollIntoView?.({block:'nearest',inline:'nearest'});const r=n.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,h=document.elementFromPoint(x,y);return {p:[x,y],hit:!!h&&(n===h||n.contains(h)||h.contains(n)),w:r.width,h:r.height}})()`);assert.ok(r,'missing '+expr);assert.ok(r.hit,'covered: '+expr);return r.p};
+ const settled=()=>js('Promise.allSettled(document.getAnimations().map(a=>a.finished)).then(()=>1)');
+ const spot=async expr=>{await settled();const r=await js(`(()=>{const n=${expr};if(!n)return null;n.scrollIntoView?.({block:'nearest',inline:'nearest'});const r=n.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,h=document.elementFromPoint(x,y);return {p:[x,y],hit:!!h&&(n===h||n.contains(h)||h.contains(n)),w:r.width,h:r.height}})()`);assert.ok(r,'missing '+expr);assert.ok(r.hit,'covered: '+expr);return r.p};
  const button=async text=>tap(await spot(`[...document.querySelectorAll('button')].filter(n=>n.offsetParent!==null||n.closest('dialog[open]')).reverse().find(n=>n.textContent.trim().startsWith(${JSON.stringify(text)})&&n.getBoundingClientRect().width)`));
  const end=(from,color)=>js(`view.ends.find(e=>e.other==='${from}'&&e.c.color==='${color}').ref`);
- const toClient=p=>js(`(()=>{const m=stage.getScreenCTM();return [${p}.x*m.a+m.e,${p}.y*m.d+m.f]})()`);
+ const toClient=async p=>(await settled(),js(`(()=>{const m=stage.getScreenCTM();return [${p}.x*m.a+m.e,${p}.y*m.d+m.f]})()`));
  const tipOf=async ref=>toClient(`restingPoint(view.ends.find(e=>e.ref===${JSON.stringify(ref)}))`);
  const steps=async(a,z,n=7)=>{for(let i=1;i<=n;i++){await T('touchMove',[a[0]+(z[0]-a[0])*i/n,a[1]+(z[1]-a[1])*i/n]);await wait(12)}};
  // Fingers sit 48px below the wire tip, as a person steering the visible tip would hold it.
@@ -45,7 +46,7 @@ try{
  await call('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+prefix});await ready();
 
  // 1. Build from an empty wall, using the coach for each step.
- await tap(await spot('$("menu")'));await button('Guided practice');await button('Wire a light through a junction box');
+ await button('Practice');await button('Wire a light through a junction box');
  assert.equal(await js('b.exercise'),'junction-box');
  const wallPoint=async(x,y)=>js(`(()=>{const p=wall.createSVGPoint();p.x=${x};p.y=${y};const q=p.matrixTransform(wall.getScreenCTM());return [q.x,q.y]})()`);
  await button('Pick up box');await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(230,200));assert.equal(await js('b.parts.filter(p=>p.type==="jbox").length'),1);
@@ -53,7 +54,7 @@ try{
  assert.equal(await js('b.routes.length'),3);assert.deepEqual(await js('partEntries(b,partOf(b,"JB1")).map(c=>c.entry.side)'),['left','bottom','right']);
  await shot('1-wall-cables-run');
  for(const [id,wires] of [['P1',[['Black','L'],['White','N'],['Green','G']]],['S1',[['Black','A'],['Red','B'],['Green','G']]],['L1',[['Black','L'],['White','N'],['Green','G']]]]){
-  await button('Open '+id);await wait(80);assert.equal(await js('benchId'),id);
+  await button('Open '+id);await wait(80);await settled();assert.equal(await js('benchId'),id);
   for(const [color,t] of wires){const ref=await end('JB1',color),hold=await drag(ref,await toClient('view.spots.'+t));assert.ok(hold.aim.startsWith(t+' '),'aim '+hold.aim);assert.equal(await js(`(()=>{const e=getEnd(b,benchId,${JSON.stringify(ref)});return e.c[e.k]})()`),t)}
   if(id==='P1')await shot('2-panel-terminals');
   if(id==='S1'){await tap(await tipOf(await end('JB1','White')));await button('Cap as spare');assert.equal(await js('partOf(b,"S1").splices[0].spare'),true)}
@@ -116,7 +117,7 @@ try{
 
  // 8. Save and reload with the last splice unfinished: board and box interior match.
  await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(230,200));await wait(450);
- const before=await js('JSON.stringify(b)'),inside=await js('stage.innerHTML');await button('‹ Wall');await shot('12-wall-lid-off');await js('$("view").value="Schematic";draw()');await shot('13-schematic');await js('$("view").value="Physical wall";draw()');await tap(await spot('$("save")'));
+ const before=await js('JSON.stringify(b)'),inside=await js('stage.innerHTML');await button('‹ Wall');await shot('12-wall-lid-off');await js('$("view").value="Schematic";draw()');await shot('13-schematic');await js('$("view").value="Physical wall";draw()');
  const wallBefore=await js('wall.innerHTML');await call('Page.reload');await wait(400);await ready();
  assert.equal(await js('JSON.stringify(b)'),before);assert.equal(await js('wall.innerHTML'),wallBefore);
  await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(230,200));await wait(300);assert.equal(await js('stage.innerHTML'),inside);
@@ -128,7 +129,7 @@ try{
  await tap(await spot('$("benchundo")'));assert.equal(await js('getSplice(b,"JB1","W1").tight'),true);
 
  // 10. Troubleshooting: one loose end, hint on request, repaired under power.
- await js('closeBench()');await js('scrollTo(0,0)');await tap(await spot('$("menu")'));await button('Troubleshooting');await button('Junction box · one loose end');
+ await js('closeBench()');await js('scrollTo(0,0)');await button('Practice');await button('Junction box · one loose end');
  assert.equal(await lit(),false);assert.match(await js('$("coach").textContent'),/Find the fault/);
  await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(230,200));await wait(450);
  assert.equal(await js('view.ends.filter(e=>!e.c[e.k]).length'),1);await shot('10-troubleshooting');
@@ -161,10 +162,32 @@ try{
  await js('closeBench();add(b,"light",120,40);cable(b,"L2","S1");openBench("S1")');await wait(100);await shot('device-crowded');
  assert.ok(await js('Object.values(view.homes).every(h=>Object.entries(view.spots).every(([t,s])=>Math.hypot(h.x-s.x,h.y-s.y)>44))'));
 
+ // The 3-way lesson, wired by touch from the hints: two switches each change the light.
+ await size(390,844);await js('closeBench();scrollTo(0,0)');await button('Practice');await shot('app-practice');await button('3-way');await shot('app-3way-start');
+ for(const [from,to] of [['P1','S1'],['S1','S2'],['S2','L1']]){assert.match(await js('$("coach").textContent'),new RegExp('from '+from+' to '+to));await button('Grab 14/');const p=await js('(()=>{const p=partOf(b,"'+to+'");return [p.x,p.y]})()');await tap(await wallPoint(...p))}
+ assert.equal(await js('b.routes.map(cableKind).join()'),'14/2,14/3,14/2');
+ for(const [id,wires] of [['P1',[['S1','Black','L'],['S1','White','N'],['S1','Green','G']]],['S1',[['P1','Black','C'],['P1','Green','G'],['S2','Black','T1'],['S2','Red','T2'],['S2','Green','G']]],['S2',[['S1','Black','T1'],['S1','Red','T2'],['S1','Green','G'],['L1','Black','C'],['L1','Green','G']]],['L1',[['S2','Black','L'],['S2','White','N'],['S2','Green','G']]]]){
+  await js('openBench("'+id+'")');await wait(350);
+  for(const [from,color,t] of wires)await drag(await end(from,color),await toClient('view.spots.'+t));
+  if(id==='S1'||id==='S2'){const [x,y]=id==='S1'?['P1','S2']:['S1','L1'];await drag(await end(x,'White'),await tipOf(await end(y,'White')));await button('orange');await button('Tighten cap')}
+  await shot('app-3way-'+id);await button('Done')
+ }
+ assert.equal(await js('validate(b).pass'),true,await js('JSON.stringify(validate(b))'));await wait(60);await tap(await spot('$("power")'));
+ const litNow=await lit();for(const id of ['S1','S2','S1','S2']){const was=await lit(),p=await js('(()=>{const p=partOf(b,"'+id+'");return [p.x,p.y]})()');await tap(await wallPoint(...p));assert.notEqual(await lit(),was,id+' must change the light')}
+ assert.equal(await lit(),litNow);await shot('app-3way-done');assert.equal(await js('nextStep(b).done'),true);
+ // App shell: nothing scrolls the page, and every control is on screen at each size.
+ for(const [w,h] of [[390,844],[390,664],[360,640],[320,568],[844,390],[1280,800]]){
+  await size(w,h);await js('draw()');await wait(80);
+  const r=await js('({x:document.documentElement.scrollWidth,y:document.documentElement.scrollHeight,wall:wall.getBoundingClientRect().height,off:[...document.querySelectorAll("#appbar button,#tools button,.zoom button,#view")].filter(n=>{const r=n.getBoundingClientRect();return r.left<0||r.top<0||r.right>innerWidth+.5||r.bottom>innerHeight+.5||Math.min(r.width,r.height)<39}).map(n=>n.id||n.textContent)})');
+  assert.ok(r.x<=w&&r.y<=h,'page scrolls at '+w+'x'+h);assert.deepEqual(r.off,[],'controls at '+w+'x'+h);assert.ok(r.wall>=h*.38,'wall '+r.wall+' at '+w+'x'+h);await shot('app-'+w+'x'+h)
+ }
+ await size(390,844);await tap(await spot('$("menu")'));await shot('app-menu');await js('sheet.close()');await button('Cable');await shot('app-cable');
+ await tap([195,120]);assert.equal(await js('sheet.open'),false,'a tap outside closes the sheet');
+
  // 12. A v1 project left in storage by the prototype opens and upgrades.
  await js(`(()=>{closeBench();const o=assignment('Practical exam');const s=solve(o);s.version=1;s.id='legacy';s.name='Old wall';s.routes.forEach(r=>r.cores.forEach(c=>delete c.id));localStorage.setItem('wirelab.projects.v1',JSON.stringify([s]));localStorage.setItem('wirelab.active','legacy');})()`);
  await call('Page.reload');await wait(400);await ready();assert.equal(await js('b.name+b.version+validate(b).pass'),'Old wall2true');
 
  assert.deepEqual(exceptions,[]);assert.deepEqual(bad,[]);
- console.log('PASS: guided build, terminals, loose/canceled/missed drags, drag and tap splicing, dial and on-cap twist, partial twist, power and switch, undo/redo, reload match, cap removal, troubleshooting, splices inside a switch, 390/360/320px layouts, v1 upgrade');ws.close()
+ console.log('PASS: guided build, terminals, loose/canceled/missed drags, drag and tap splicing, dial and on-cap twist, partial twist, power and switch, undo/redo, reload match, cap removal, troubleshooting, splices inside a switch, 390/360/320px layouts, v1 upgrade, 3-way lesson, app shell at six sizes');ws.close()
 }finally{clearTimeout(timer);proc.kill();server.closeAllConnections();server.close()}
