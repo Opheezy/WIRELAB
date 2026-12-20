@@ -1,0 +1,62 @@
+# WireLab
+
+A local-first electrical trade school practice board. The opening wall contains six fixtures, four duplex receptacles, three switches and a simulated breaker panel. It starts unwired and powered off.
+
+## Launch
+
+Open `index.html` in a modern desktop browser, or run `node serve.mjs` in this folder with Node 22 or later and visit **http://127.0.0.1:4173/**. The HTTP launch gives projects a consistent browser storage origin. No install, package manager, database, credentials or build step is required.
+
+## First exercise
+
+1. Open the upper-left workshop menu and choose **Guided practice**. The assignment is to control L1 with S1.
+2. Select **Route**, choose cable or an individual conductor, tap a source component, tap optional bends, then tap the destination. A newly routed cable has open ends.
+3. Open the cable and select terminals for its two ends. You can also tap a component, tap a terminal, then attach an available conductor. Multiple ends on a splice terminal share one net.
+4. Tap **Guide** for the next suggested connection. Use **Test** to grade the current board. Turn on simulated power, then tap S1 on the wall to operate it. With power off, tapping S1 opens its inspector.
+5. For a worked example, use **Solver**. Specify a controller for each load, generate the proposal, reveal its routes and terminal assignments, and open a powered copy. Switch the copy between Physical wall, Cable routing, Connections and Schematic. Undo on the copy restores the previous wiring. The original remains in Saved projects.
+
+**Practical exam** starts the same assignment without hints. **Troubleshooting** starts from a circuit with a deliberately disconnected conductor. Both can be repaired and graded in the workbench.
+
+## Editing and saving
+
+Tap a library part and then a board location, or drag from the library on desktop. Drag a placed part, or choose Move, tap a component and tap its destination. The inspector supports rotation, duplication and removal. Use Settings to rename a project, resize the board or set the grid spacing. Drag empty wall to pan, pinch or scroll to zoom and tap Fit to recenter. Inspect a route to change individual conductors or redraw its bends.
+
+Projects autosave in this browser's local storage. Use the menu for named projects, duplication and JSON export/import. Imports receive new identities. Export backups before clearing browser storage or changing browsers, devices or site URLs.
+
+## GitHub Pages and home screen
+
+1. Put the **contents of this folder** at the root of your GitHub repository, including `.nojekyll`. Commit and push to the branch you intend to publish.
+2. In repository Settings → Pages, select **Deploy from a branch**, choose that branch and **/(root)**, then save. The branch publisher automatically deploys subsequent pushes.
+3. Open the published address shown in Pages settings. For a standard project repository it is `https://OWNER.github.io/REPOSITORY/`. Every application resource uses a relative URL.
+4. Open that URL on a phone and use the browser's **Add to Home Screen** command. The manifest supplies the application name, icon and standalone presentation. Offline caching is a future feature.
+
+[GitHub Pages publishing instructions](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+
+## Electrical scope
+
+One idealized source has separate line, neutral and equipment-ground reference terminals. A breaker can open manually and latches on a detected line-to-neutral or line-to-ground short. A switch joins or separates its two contact terminals. Conductors and splices form equipotential nets. Lights and duplex receptacles require a line/neutral pair. A reversed pair can energize a load while failing validation. Grounding is checked separately.
+
+The solver handles radial runs, always-powered loads and arbitrary groups controlled by one single-pole switch. It generates terminal-level connections for a new board copy, then grades the result through the same validator as manual wiring. Validation evaluates every combination of up to eight switches and checks each assigned load, loose ends, grounding, polarity and shorts. A test evaluates hypothetical energized operation even when the main control is off. The physical preview uses the actual power and breaker states.
+
+The model excludes current, impedance, voltage drop, series-load behavior, overload timing, arc and ground-fault interrupter behavior, split duplex devices, multi-location switches, conduit capacity, terminal capacity, wire sizing and code compliance. The schematic is a terminal connection drawing. Its conductor paths may overlap. The solver can generate idealized individual runs that need different physical grouping in a real installation. Only one source is supported. Fully wired custom splice networks can be tested manually. Custom constraints and free-text blueprint interpretation are outside the solver.
+
+**Passing a simulated test does not establish installation safety or code compliance. Real installations require inspection and approval by a qualified instructor or professional before energizing.**
+
+## Testing
+
+Run `node --test tests/circuit.test.cjs` for deterministic network and persistence tests. Run `node tests/browser.mjs` for a loopback browser test using native touch input at 390 × 844 under a repository subpath. It requires Node 22+ and Edge on Windows, or set `WIRELAB_BROWSER` to a Chromium executable. It uses an isolated temporary browser profile. In a restricted, already isolated CI container, `WIRELAB_ISOLATED_TEST=1` enables Chromium's sandbox compatibility flags for that test.
+
+## Extending the prototype
+
+- **model.js** owns component definitions, route records, project format checks and local persistence. Routes reference stable component IDs. Each conductor separately records its two terminal assignments. Preserve version 1 on compatible changes and implement explicit migrations before accepting a newer schema.
+- **engine.js** builds electrical nets, evaluates breaker and load behavior, and grades circuit requirements across switch states. Add a component rule here alongside deterministic tests before exposing it in the inventory.
+- **solver.js** constructs supported templates and defines practice assignments. Extend both assignment definitions and validator expectations when introducing a new exam.
+- **render.js** draws components and orthogonal routes. **schematic.js** derives the terminal diagram from the same conductors.
+- **interaction.js** handles pointer gestures, placement and routing. **app.js** coordinates the interface, project history, previews and tools. **terminals.js** handles terminal-first wiring.
+
+## Recommended next milestones
+
+1. Test on physical iPhones and Android devices with trade-school students. Refine dense cable selection and add terminal-probe continuity measurements.
+2. Add three-way and four-way switches with exhaustive traveler-state tests, then expand solver templates and instructor assignments.
+3. Add cable grouping constraints, explicit junction enclosures and conductor sizing with instructor review.
+4. Add offline caching and project migrations before expanding to blueprint import or AI-assisted explanations.
+
