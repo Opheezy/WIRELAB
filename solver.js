@@ -2,6 +2,8 @@
 //  1. Loads that share control are kept together, and every unit is given a branch circuit.
 //  2. On each circuit, boxes with constant hot, neutral and ground form one network. Power comes from the panel once
 //     and is passed on from box to box. Switched wires and travelers are separate networks and never feed others.
+//     Loads that need GFCI protection hang from the LOAD side of a GFCI, and loads with a disconnect from its load side.
+//     Each of those is a network of its own, so nothing else is cut off with them.
 //  3. Each network is the shortest tree that respects box space. Home runs cost far more than cable length.
 //  4. The best few plans are laid on the wall and compared on real length, bends and crossings.
 //  5. The winner must pass every switch combination and every board rule, or it is rejected.
@@ -10,8 +12,8 @@ function solve(original){
  const b=clone(original),panels=b.parts.filter(p=>p.type==='panel');if(panels.length!==1)throw Error('Place exactly one breaker panel.');
  if(b.parts.some(p=>p.type==='splice'))throw Error('Automatic routing supports boards without custom splices.');
  if(rulesOf(b).amps>15)throw Error('14/2 and 14/3 Romex need a breaker of 15 A or less. Change it in Circuits and rules.');
- b.routes=[];b.power=b.tripped=b.breakerOpen=false;for(const p of b.parts){if(p.splices)p.splices=[];if(p.type==='jbox')p.open=false}
- const units=powerUnits(b);assignCircuits(b,units);
+ b.routes=[];b.power=b.tripped=b.breakerOpen=false;for(const p of b.parts){if(p.splices)p.splices=[];if(p.type==='jbox')p.open=false;if(['gfci','disconnect'].includes(p.type))p.on=true}
+ const units=powerUnits(b);const shared=shareSupplies(b,units);assignCircuits(b,shared);for(const c of shared)for(const u of c.members)u.circuit=c.circuit;
  const most=Math.max(panels[0].circuits||1,...units.map(u=>CIRCUITS.indexOf(u.circuit)+1));if(most>1)panels[0].circuits=most;
  const plans=planOptions(b,units).map(plan=>{const w=buildPlan(b,plan);return {w,score:homeRuns(w).length*HOME_RUN+runScore(w)}}).sort((m,n)=>m.score-n.score);
  let why;for(const {w} of plans){const test=validate(w),bad=[...test.errors,...test.limits,...checkRules(w,test.circuits)];if(!bad.length){w.id=uid();w.name+=' · solution';return w}why??=bad}
@@ -21,7 +23,7 @@ const homeRuns=b=>b.routes.filter(r=>[r.a,r.z].some(id=>partOf(b,id).type==='pan
 // Loads that must stay on one circuit, with the switches that control them.
 function powerUnits(b){
  const units=[],groups=new Map(),used=new Set();
- for(const p of b.parts.filter(p=>['socket','light'].includes(p.type))){
+ for(const p of b.parts.filter(isLoad)){
   const ids=controlIds(b,b.requirements[p.id]);if(!ids)throw Error('Choose a control for '+p.id+'.');
   if(!ids.length){units.push({loads:[p.id],entry:p.id});continue}
   if(ids.length<2&&partOf(b,ids[0]).type!=='switch')throw Error('Use two 3-way switches to control a load from two places.');
@@ -29,19 +31,38 @@ function powerUnits(b){
   for(const id of ids){if(used.has(id))throw Error(id+' is used by two different groups. Give each group its own switches.');used.add(id)}
   const unit={loads:[p.id],ids};groups.set(k,unit);units.push(unit)
  }
- for(const s of b.parts.filter(isSwitch))if(!used.has(s.id))units.push({loads:[],entry:s.id});
+ for(const s of b.parts.filter(noNeutral))if(!used.has(s.id))units.push({loads:[],entry:s.id});
  for(const u of units){const picks=new Set(u.loads.map(id=>b.circuits?.[id]).filter(Boolean));
   if(picks.size>1)throw Error(u.loads.join(', ')+' share a switch, so they need the same circuit.');
   u.want=[...picks][0];u.parts=[...u.loads,...(u.ids||[]),...(u.loads.length?[]:[u.entry])].map(id=>partOf(b,id));u.va=u.loads.reduce((n,id)=>n+loadVA(b,partOf(b,id)),0)}
  return units
+}
+// Decides which GFCI or disconnect feeds each unit, then groups everything that must share a circuit because of it.
+function shareSupplies(b,units){
+ const by=new Map(units.filter(u=>u.entry).map(u=>[u.entry,u])),gfcis=units.filter(u=>u.entry&&partOf(b,u.entry).type==='gfci'),most=circuitVA(b),carry=new Map(gfcis.map(g=>[g,g.va]));
+ const far=(u,g)=>Math.min(...u.parts.map(p=>apart(p,partOf(b,g.entry))));
+ for(const u of units){const offs=new Set(u.loads.map(id=>b.cutoffs?.[id]).filter(Boolean));if(offs.size>1)throw Error(u.loads.join(', ')+' share a switch, so they need the same disconnect.');u.off=[...offs][0]||'';u.zone=u.off}
+ for(const u of units.filter(u=>u.loads.some(id=>b.gfci?.[id]&&partOf(b,id).type!=='gfci'))){
+  // With no GFCI behind its disconnect, the disconnect itself is fed from one.
+  const who=u.loads.join(', '),inner=gfcis.filter(g=>g!==u&&g.off===u.off),wrap=u.off&&!inner.length?by.get(u.off):null;if(wrap?.zone)continue;
+  if(u.want==='own')throw Error(who+' needs a circuit of its own, so it cannot share a GFCI. Use a GFCI receptacle in its place.');
+  const va=wrap?units.filter(v=>v.off===u.off).reduce((n,v)=>n+v.va,0):u.va,all=wrap?gfcis.filter(g=>!g.off):inner;
+  if(!all.length)throw Error(who+' needs GFCI protection. '+(gfcis.some(g=>g!==u)?'Every GFCI here is shut off by a disconnect that should not affect '+who+'. Add another GFCI, or change what the disconnect shuts off.':'Place a GFCI receptacle and set it to Always powered.'));
+  const able=all.filter(g=>g.want!=='own'&&!(g.want&&u.want&&g.want!==u.want)).sort((m,n)=>far(wrap||u,m)-far(wrap||u,n));if(!able.length)throw Error(who+' needs a GFCI receptacle on the same circuit.');
+  const pick=able.find(g=>carry.get(g)+va<=most)||able[0];carry.set(pick,carry.get(pick)+va);pick.want||=u.want;(wrap||u).zone=pick.entry
+ }
+ const groups=new Map(),top=u=>{while(u.zone)u=by.get(u.zone);return u};for(const u of units)groups.set(top(u),[...(groups.get(top(u))||[]),u]);
+ return [...groups.values()].map(members=>{const loads=members.flatMap(u=>u.loads),wants=new Set(members.map(u=>u.want).filter(Boolean)),why=members.length>1?' share a GFCI or disconnect':' share a switch';
+  if(wants.size>1||(wants.has('own')&&members.filter(u=>u.loads.length).length>1))throw Error(loads.join(', ')+why+', so they need the same circuit.');
+  return {members,loads,why,want:[...wants][0],parts:members.flatMap(u=>u.parts),va:members.reduce((n,u)=>n+u.va,0)}})
 }
 // Uses as few circuits as the rules allow, and keeps neighbors together where there is a choice.
 function assignCircuits(b,units){
  const r=rulesOf(b),most=circuitVA(b),bins=CIRCUITS.map(id=>({id,units:[]})),loads=x=>x.units.flatMap(u=>u.loads);
  const fits=(x,u)=>{const all=[...loads(x),...u.loads],real=u.loads.length;if(!real)return true;
   if(x.units.some(v=>v.loads.length&&(v.want==='own'||u.want==='own')))return false;
-  return all.reduce((n,id)=>n+loadVA(b,partOf(b,id)),0)<=most&&(!r.outlets||all.length<=r.outlets)&&(!r.separate||new Set(all.map(id=>partOf(b,id).type)).size<2)};
- for(const u of units){if(u.va>most)throw Error(u.loads.join(', ')+' share a switch and need '+u.va+' VA. One circuit allows '+most+' VA.');if(!fits({units:[]},u))throw Error(u.loads.join(', ')+' share a switch, but the board rules do not allow them on one circuit.')}
+  return all.reduce((n,id)=>n+loadVA(b,partOf(b,id)),0)<=most&&(!r.outlets||all.length<=r.outlets)&&(!r.separate||new Set(all.map(id=>partOf(b,id).type==='light')).size<2)};
+ for(const u of units){if(u.va>most)throw Error(u.loads.join(', ')+u.why+' and need '+u.va+' VA. One circuit allows '+most+' VA.');if(!fits({units:[]},u))throw Error(u.loads.join(', ')+u.why+', but the board rules do not allow them on one circuit.')}
  const rank=u=>!u.loads.length?3:u.want==='own'?1:u.want?0:2,list=[...units].sort((m,n)=>rank(m)-rank(n)||n.va-m.va);
  const gap=(x,u)=>Math.min(1e6,...x.units.flatMap(v=>v.parts).flatMap(p=>u.parts.map(q=>Math.abs(p.x-q.x)+Math.abs(p.y-q.y))));
  let tries=0;
@@ -67,10 +88,10 @@ function growTrees(b,units,paths,boxes,turn){
  const src=b.parts.find(p=>p.type==='panel'),at=id=>partOf(b,id),trees=[],fixed={},deg={},loop=b.exercise==='junction-box'?b.parts.find(p=>p.type==='jbox'):null;
  const runThrough=id=>{const f=fixed[id]??={wires:0,grounds:0};f.wires+=3;f.grounds++};
  let cost=0;
- for(const c of CIRCUITS){const mine=units.filter(u=>u.circuit===c);if(mine.length)trees.push({id:c,circuit:c,root:src.id,nodes:mine.flatMap((u,i)=>u.ids?(loop&&u.ids.length===1?[]:[paths.get(u)[0]]):[u.entry])})}
+ for(const c of CIRCUITS){const mine=units.filter(u=>u.circuit===c);for(const zone of new Set(mine.map(u=>u.zone).sort()))trees.push({id:zone?zone+' load side':c,circuit:c,zone,root:zone||src.id,nodes:mine.filter(u=>u.zone===zone).flatMap(u=>u.ids?(loop&&u.ids.length===1?[]:[paths.get(u)[0]]):[u.entry])})}
  for(const u of units)if(u.ids){const path=paths.get(u),viaBox=loop&&path.length===1;
   for(let i=1;i<path.length;i++){runThrough(path[i-1]);runThrough(path[i]);cost+=1.3*apart(at(path[i-1]),at(path[i]))}
-  if(viaBox){runThrough(path[0]);runThrough(loop.id);const t=trees.find(t=>t.circuit===u.circuit);if(!t.nodes.includes(loop.id))t.nodes.push(loop.id)}
+  if(viaBox){runThrough(path[0]);runThrough(loop.id);const t=trees.find(t=>t.circuit===u.circuit&&t.zone===u.zone);if(!t.nodes.includes(loop.id))t.nodes.push(loop.id)}
   trees.push({id:path[0]+' switched',unit:u,path,loop:viaBox?loop.id:'',root:viaBox?loop.id:path.at(-1),nodes:[...u.loads]})}
  for(const [id,tree] of boxes)trees.find(t=>t.id===tree).nodes.push(id);
  const over=(id,d=deg[id]||0)=>{const p=at(id),f=fixed[id]||{wires:0,grounds:0};return p===src?0:OVERFULL*(Math.max(0,boxSpace(p,f.wires+2*d,f.grounds+d)-boxLimit(b,p)-1e-9)+Math.max(0,f.grounds+d-CAPS.red.max))};
@@ -107,14 +128,15 @@ function planOptions(b,units){
 function buildPlan(original,{trees}){
  const b=clone(original),joins=new Map(),at=id=>partOf(b,id),src=b.parts.find(p=>p.type==='panel');
  // Where a wire lands. Inside a pass-through box it joins the other wires of its net.
- const hot=(p,circuit)=>({panel:HOTS[CIRCUITS.indexOf(circuit)],light:'L',socket:'L',switch:'A',switch3:'C',switch4:'A1'})[p.type],white=p=>isSwitch(p)?'':'N';
+ const hot=(p,circuit)=>({panel:HOTS[CIRCUITS.indexOf(circuit)],light:'L',socket:'L',gfci:'L',switch:'A',switch3:'C',switch4:'A1',disconnect:'A'})[p.type],white=p=>noNeutral(p)?'':'N';
  function run(u,v,kind,wires){
   if(b.exercise==='junction-box'&&at(u).type==='jbox')return run(v,u,kind,Object.fromEntries(Object.entries(wires).map(([c,[x,y,net]])=>[c,[y,x,net]])));
   const r=cable(b,u,v,[],CABLES[kind]);wires={White:[white(at(u)),white(at(v)),'neutral'],Green:['G','G','ground'],...wires};
   for(const c of r.cores){const [x,y,net]=wires[c.color];for(const [k,id,t] of [['a',u,x],['z',v,y]])if(at(id).type==='jbox'){const nets=joins.get(id)||new Map();joins.set(id,nets);nets.set(net,[...(nets.get(net)||[]),{c,k}])}else c[k]=t}
  }
  const walk=(t,visit)=>{const seen=new Set([t.root]),line=[t.root];for(const u of line)for(const v of t.edges.map(([x,y])=>x===u?y:y===u?x:null).filter(v=>v&&!seen.has(v)).sort((m,n)=>apart(at(u),at(m))-apart(at(u),at(n)))){seen.add(v);line.push(v);visit(u,v)}};
- for(const t of trees.filter(t=>t.circuit))walk(t,(u,v)=>run(u,v,'14/2',{Black:[hot(at(u),t.circuit),hot(at(v),t.circuit),'feed']}));
+ for(const t of trees.filter(t=>t.circuit))walk(t,(u,v)=>{const from=at(u),out=t.zone===u&&from.type;
+  run(u,v,'14/2',{Black:[out==='gfci'?'LH':out?'B':hot(from,t.circuit),hot(at(v),t.circuit),'feed'],...(out==='gfci'?{White:['LN',white(at(v)),'neutral']}:{})})});
  for(const t of trees.filter(t=>t.unit)){
   const {path}=t,net='switched '+path.at(-1),give=p=>isSwitch(p)?(p.type==='switch'?'B':'C'):'L';
   if(t.loop)run(path[0],t.loop,'14/3',{Black:['A','','feed'],Red:['B','',net]});
@@ -122,8 +144,8 @@ function buildPlan(original,{trees}){
   walk(t,(u,v)=>run(u,v,'14/2',{Black:[give(at(u)),give(at(v)),net]}))
  }
  for(const [id,nets] of joins)for(const ends of nets.values())capTogether(at(id),ends);
- // Switches have no neutral terminal. Whites passing through are capped together, and a single one is capped off.
- for(const s of b.parts.filter(isSwitch)){const whites=partEnds(b,s.id).filter(e=>e.c.color==='White');if(whites.length)capTogether(s,whites)}
+ // Switches and disconnects have no neutral terminal. Whites passing through are capped together, and a single one is capped off.
+ for(const s of b.parts.filter(noNeutral)){const whites=partEnds(b,s.id).filter(e=>e.c.color==='White');if(whites.length)capTogether(s,whites)}
  return b
 }
 // How a plan looks on the wall: cable length, plus a charge for each bend and crossing.

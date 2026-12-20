@@ -24,7 +24,7 @@ $('benchlid').onclick=()=>isBox()?closeLid(benchId):closeBench();
 
 function say(text){noteText=text;clearTimeout(noteTimer);noteTimer=setTimeout(()=>{noteText='';if(bench.open&&!drag&&!twist)renderNote()},5000);renderNote()}
 function renderNote(){const s=coachStep();$('note').textContent=noteText||(s?s.text:isBox()?'Drag one bare end onto another to start a splice.':canSplice()?'Drag a bare end onto a terminal, or onto another bare end to cap them together.':'Drag a bare end onto a terminal.')}
-function attempt(fn,done){try{edit(fn);if(done)say(done);return true}catch(e){draw();say(e.message);return false}}
+function attempt(fn,done){try{edit(fn);if(done)say(tripText||done);return true}catch(e){draw();say(e.message);return false}}
 
 // --- Layout. One stage unit is one CSS pixel unless the stage is very short.
 function layout(){
@@ -93,7 +93,7 @@ function spliceArt(s){
 }
 function terminalArt(t){
  const {x,y,w}=view.spots[t];
- return `<g class="terminal" data-terminal="${t}" transform="translate(${x},${y})" role="button" tabindex="0" aria-label="Terminal ${terminalLabel(view.p,t)}"><rect class="hit" x="${-w/2-3}" y="-42" width="${w+6}" height="80"/><rect x="${-w/2}" y="-21" width="${w}" height="42" rx="8" class="plate"/><circle r="14" fill="${t==='G'?'#3f8f61':t==='N'?'#c3c8c6':['C','A1','A2'].includes(t)&&view.p.type!=='switch'?'#4a5052':'#c99a4b'}" stroke="#262d2e" stroke-width="2"/><path d="M-8 4L8 -4" stroke="#262d2e" stroke-width="3"/>${tagText(0,view.low?33:-32,terminalLabel(view.p,t))}</g>`
+ return `<g class="terminal" data-terminal="${t}" transform="translate(${x},${y})" role="button" tabindex="0" aria-label="Terminal ${terminalLabel(view.p,t)}"><rect class="hit" x="${-w/2-3}" y="-42" width="${w+6}" height="80"/><rect x="${-w/2}" y="-21" width="${w}" height="42" rx="8" class="plate"/><circle r="14" fill="${t==='G'?'#3f8f61':t==='N'||t==='LN'?'#c3c8c6':['C','A1','A2'].includes(t)&&view.p.type!=='switch'?'#4a5052':'#c99a4b'}" stroke="#262d2e" stroke-width="2"/><path d="M-8 4L8 -4" stroke="#262d2e" stroke-width="3"/>${tagText(0,view.low?33:-32,terminalLabel(view.p,t))}</g>`
 }
 function renderBench(){
  if(!bench.open)return;
@@ -102,7 +102,7 @@ function renderBench(){
  const {p,W,H,T}=view,focus=document.activeElement?.closest?.('#stage [tabindex]'),at=focus&&{...focus.dataset};
  if(pick?.startsWith('e:')&&!view.ends.some(e=>'e:'+e.ref===pick))pick=null;
  if(pick?.startsWith('s:')&&!p.splices?.some(s=>'s:'+s.id===pick))pick=null;
- $('benchtitle').textContent=p.id+' · '+({jbox:'Box',switch:'Switch',switch3:'3-way',switch4:'4-way',light:'Light',socket:'Receptacle',panel:'Panel',splice:'Connector'})[p.type];$('benchlid').textContent=p.type==='jbox'?'Close lid':'Done';
+ $('benchtitle').textContent=p.id+' · '+({jbox:'Box',switch:'Switch',switch3:'3-way',switch4:'4-way',light:'Light',socket:'Receptacle',panel:'Panel',splice:'Connector',gfci:'GFCI',disconnect:'Disconnect'})[p.type];$('benchlid').textContent=p.type==='jbox'?'Close lid':'Done';
  $('benchundo').disabled=!past.length;$('benchredo').disabled=!future.length;
  stage.setAttribute('viewBox','0 0 '+W+' '+H);
  const cables=view.cables.map(c=>{const flat=c.side==='left'||c.side==='right',s=c.side==='left'||c.side==='top'?-1:1;
@@ -128,8 +128,8 @@ function renderBench(){
 function renderStrip(){
  const strip=$('strip'),state=evaluate(b);strip.replaceChildren();
  btn(powerLabel(),()=>$('power').onclick(),strip,b.power&&!b.tripped?'live':'').id='benchpower';
- for(const s of b.parts.filter(isSwitch).slice(0,3))btn(s.id+(s.type==='switch'?s.on?' on':' off':s.on?' ↓':' ↑'),()=>operate(()=>{const q=partOf(b,s.id);q.on=!q.on}),strip,s.on&&s.type==='switch'?'on':'').dataset.switch=s.id;
- for(const l of b.parts.filter(p=>['light','socket'].includes(p.type)).slice(0,4))el('span',(state.loads[l.id]?'☀ ':'○ ')+l.id+(state.loads[l.id]?' lit':' dark'),strip,'lamp'+(state.loads[l.id]?' lit':''))
+ for(const s of b.parts.filter(noNeutral).sort((m,n)=>(n.id===benchId)-(m.id===benchId)).slice(0,3))btn(s.id+(['switch','disconnect'].includes(s.type)?s.on?' on':' off':s.on?' ↓':' ↑'),()=>operate(()=>{const q=partOf(b,s.id);q.on=!q.on}),strip,s.on&&['switch','disconnect'].includes(s.type)?'on':'').dataset.switch=s.id;
+ for(const l of b.parts.filter(isLoad).slice(0,4))el('span',(state.loads[l.id]?'☀ ':'○ ')+l.id+(state.loads[l.id]?' lit':' dark'),strip,'lamp'+(state.loads[l.id]?' lit':''))
 }
 function dialArt(s){return `<svg id="dial" viewBox="-60 -60 120 120" role="img" aria-label="Twist ${s.tight?'counter-clockwise to remove':'clockwise to tighten'}"><circle r="52" class="track"/><circle id="dialring" r="52" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90)${s.tight?' scale(1,-1)':''}"/><g id="dialcap"><path d="M-40 -8Q-30 -14 -24 -24A34 34 0 0 1 24 -24Q30 -14 40 -8V8Q30 14 24 24A34 34 0 0 1 -24 24Q-30 14 -40 8Z" fill="${capInk[s.cap]}" stroke="#1a1f20" stroke-width="2"/><circle r="19" fill="#0002"/>${[0,45,90,135,180,225,270,315].map(a=>`<path d="M0 -27V-21" transform="rotate(${a})" stroke="#0005" stroke-width="4"/>`).join('')}</g><g ${s.tight?'transform="scale(-1,1)"':''} fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"><path d="M-9 -9A13 13 0 1 1 0 13"/><path d="M6 7L-1 13L6 19"/></g></svg>`}
 function renderTray(){
@@ -151,7 +151,7 @@ function renderTray(){
  }else{
   const row=el('div','',tray,'row'),c=coachStep();
   if(c&&c.go&&!(c.go==='open'&&c.part===benchId)&&!['place','route'].includes(c.go))btn(c.label,()=>coachGo(c),row,'gold');
-  btn((p.type==='jbox'?'Box':'Part')+' options',()=>inspect(benchId),row);if(b.power)el('span','Simulated power is on. On a real job, de-energize and verify first.',tray,'caution')
+  btn((p.type==='jbox'?'Box':'Part')+' options',()=>inspect(benchId),row);if(p.type==='gfci')btn(p.on?'Press TEST':'Press RESET',()=>{const done=pressGfci(p);say(done)},row);if(b.power)el('span','Simulated power is on. On a real job, de-energize and verify first.',tray,'caution')
  }
 }
 
@@ -160,7 +160,7 @@ function connect(ref,target){
  const e=getEnd(b,benchId,ref),what=e.c.color+' from '+cableName(e);
  let group;const ok=attempt(()=>{if(target.end)group=gatherEnds(b,benchId,ref,target.end).id;else if(target.splice)group=joinGroup(b,benchId,ref,target.splice).id;else attachEnd(b,benchId,ref,target.terminal)});
  if(!ok)return;
- buzz(12);pick=group?'s:'+group:null;renderBench();say(group?what+' is in '+group+'. '+(getSplice(b,benchId,group).cap?'Twist its cap to finish.':'Add more, or choose a cap.'):what+' is on '+terminalLabel(view.p,target.terminal)+'.')
+ buzz(12);pick=group?'s:'+group:null;renderBench();say(tripText?tripText:group?what+' is in '+group+'. '+(getSplice(b,benchId,group).cap?'Twist its cap to finish.':'Add more, or choose a cap.'):what+' is on '+terminalLabel(view.p,target.terminal)+'.')
 }
 function tapEnd(ref){
  const e=view.ends.find(e=>e.ref===ref),at=e.c[e.k],held=pick?.startsWith('e:')?pick.slice(2):'';

@@ -38,6 +38,16 @@ On your own wall, set a load's control to **From several places** in Solver and 
 
 Cables are named as on the jacket: 14/2 Romex has black and white, 14/3 adds red, and both include a ground, drawn green.
 
+## GFCI receptacles and disconnects
+
+A **GFCI receptacle** has two pairs of terminals. Land the feed on LINE. Anything wired from LOAD is protected and goes off with it. Anything passed on from LINE is not protected. With power on, open a GFCI to press **TEST** or **RESET**, or open any load and choose **Simulate a ground fault here** to see what trips. If no GFCI is ahead of that load, nothing does.
+
+Wiring mistakes behave as they do on the job. A GFCI fed on its LOAD terminals will not set. It trips when a protected load takes its neutral from LINE, when a neutral touches ground after it, or when LINE and LOAD are tied together.
+
+A **disconnect switch** opens the hot to whatever is wired after it. White wires are capped together inside. With power on, tap it to turn it off or on.
+
+In **Circuit solver**, mark the loads that need GFCI protection and the loads each disconnect shuts off. The solver feeds them from the LOAD side of the nearest suitable GFCI or from the disconnect, and leaves everything else ahead of it. Test checks both.
+
 ## Boxes and cable runs
 
 Every device is mounted in its box. Lights and pass-throughs use a steel octagon box. Each switch and receptacle uses a single-gang box. Knockouts line the rim of each box, and a cable enters through a free one with a clamp. Runs keep to their own lanes, go around other boxes and follow any bends you tap. Where two must cross, one is drawn clearly over the other. **Cables** view shows the empty boxes for planning a rough-in. Sharing one 2-, 3- or 4-gang box between devices is not modeled yet.
@@ -71,13 +81,13 @@ Projects autosave in this browser's local storage. Use the menu for named projec
 
 ## Electrical scope
 
-One idealized source has separate line, neutral and equipment-ground reference terminals. A breaker can open manually and latches on a detected line-to-neutral or line-to-ground short. A switch joins or separates its two contact terminals. Conductors and splices form equipotential nets. Lights and duplex receptacles require a line/neutral pair. A reversed pair can energize a load while failing validation. Grounding is checked separately.
+One idealized source has separate line, neutral and equipment-ground reference terminals. A breaker can open manually and latches on a detected line-to-neutral or line-to-ground short. A switch joins or separates its two contact terminals. Conductors and splices form equipotential nets. Lights and receptacles require a line/neutral pair. A reversed pair can energize a load while failing validation. Grounding is checked separately.
 
 The solver handles always-powered loads, groups controlled by one single-pole switch, and groups controlled by two 3-way switches with any 4-way switches between them. It generates terminal-level connections for a new board copy, then grades the result through the same validator as manual wiring. Validation evaluates every combination of up to eight switches and checks each assigned load, loose ends, grounding, polarity and shorts. A test evaluates hypothetical energized operation even when the main control is off. The physical preview uses the actual power and breaker states.
 
 Each splice in a junction box is its own net and joins wires only while its cap is seated. The box itself joins nothing, and bonding of a metal box is not modeled. Cap wire counts are practice values, not manufacturer ratings. Romex names set the wires in a cable. Gauge and ampacity are not checked. The solver can route through junction boxes. Box fill is a planning estimate from the board rules, shown in Test as a note. Knockout counts are not checked.
 
-The model excludes current, impedance, voltage drop, series-load behavior, overload trips, separate breaker trips, multiwire branch circuits, arc and ground-fault interrupter behavior, split duplex devices, conduit capacity, terminal capacity, wire sizing and code compliance. The schematic is a terminal connection drawing. Its conductor paths may overlap. Two cables may land on one terminal, where a real device might need a pigtail. Only one source is supported. Fully wired custom splice networks can be tested manually. Custom constraints and free-text blueprint interpretation are outside the solver.
+The model excludes current, impedance, voltage drop, series-load behavior, overload trips, separate breaker trips, multiwire branch circuits, arc-fault protection, GFCI breakers, two-pole and fused disconnects, GFCI behavior on an open neutral, split duplex devices, conduit capacity, terminal capacity, wire sizing and code compliance. The schematic is a terminal connection drawing. Its conductor paths may overlap. Two cables may land on one terminal, where a real device might need a pigtail. Only one source is supported. Fully wired custom splice networks can be tested manually. Custom constraints and free-text blueprint interpretation are outside the solver.
 
 **Passing a simulated test does not establish installation safety or code compliance. Real installations require inspection and approval by a qualified instructor or professional before energizing.**
 

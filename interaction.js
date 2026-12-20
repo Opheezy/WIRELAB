@@ -13,7 +13,7 @@ function tap(id,rid,p){let xy=position(p.x,p.y);
  if(id===start)return;let r;edit(()=>r=cable(b,start,id,bends,CABLES[wireKind]||[wireKind]));setTool('Select');if(b.exercise||[r.a,r.z].some(id=>partOf(b,id).type==='jbox'))msg('Cable run from '+r.a+' to '+r.z+'. Tap either end to wire it.');else inspectRoute(r);return}
  if(TYPES[tool]){if($('view').value==='Schematic')return msg('Choose Physical wall to place parts.');let placed;edit(()=>placed=add(b,tool,...xy));if(tool==='jbox'){setTool('Select');msg(placed.id+' placed. Route cables to it, then tap its lid to open it.')}return}
  if(tool==='Move'&&$('view').value!=='Schematic'){if(selected){let q=b.parts.find(x=>x.id===selected);edit(()=>{[q.x,q.y]=xy;selected=''})}else{selected=id;draw()}return}
- if(id){let q=b.parts.find(x=>x.id===id);if(b.power&&!b.tripped&&isSwitch(q))operate(()=>q.on=!q.on);else if(q.type==='jbox')openBench(id);else inspect(id)}else if(rid)inspectRoute(b.routes.find(x=>x.id===rid))}
+ if(id){let q=b.parts.find(x=>x.id===id);if(b.power&&!b.tripped&&noNeutral(q))operate(()=>q.on=!q.on);else if(q.type==='jbox')openBench(id);else inspect(id)}else if(rid)inspectRoute(b.routes.find(x=>x.id===rid))}
 wall.onpointerdown=e=>{wall.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);if(pointers.size===2){gesture={pinch:true,distance:distance()};return}
  gesture={x:e.clientX,y:e.clientY,id:e.target.closest('[data-part]')?.dataset.part,rid:e.target.closest('[data-route]')?.dataset.route,base:[...(camera||[0,0,b.width,b.height])],drag:false}}
 function distance(){let [a,z]=pointers.values();return Math.max(1,Math.hypot(a[0]-z[0],a[1]-z[1]))}

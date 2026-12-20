@@ -200,6 +200,20 @@ try{
  // Wires land on the second breaker by touch.
  await size(390,844);await js('(()=>{const n=board("Two",false);n.width=460;n.height=600;add(n,"panel",80,200).circuits=3;add(n,"light",380,200);cable(n,"P1","L1");activate(n);openBench("P1")})()');await wait(400);
  await drag(await end('L1','Black'),await toClient('view.spots.L2'));assert.equal(await js('b.routes[0].cores[0].a'),'L2');await shot('plan-panel-three');await js('closeBench()');
+ // GFCI and disconnect: placed from the library, marked in the solver, then tripped and reset by touch.
+ await js('activate(board("Wet area",false))');for(const [t,x,y] of [['panel',120,160],['gfci',420,160],['disconnect',420,430],['light',780,160],['light',780,430]]){const n='document.querySelector("#parts [data-tool='+t+']")';await js(n+'.scrollIntoView({inline:"center"})');await tap(await spot(n));await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(x,y))}
+ assert.equal(await js('b.parts.map(p=>p.id).join()'),'P1,GF1,D1,L1,L2');await js('setTool("Select");b.requirements={GF1:"always",L1:"always",L2:"always"};requirements()');
+ await tap(await spot('[...body.querySelectorAll("h3")].find(n=>n.textContent==="Needs GFCI protection").nextElementSibling.firstChild'));await js('[...body.querySelectorAll("h3")].find(n=>n.textContent==="D1 shuts off").scrollIntoView({block:"center"})');
+ await js('(()=>{const h=[...body.querySelectorAll("h3")].find(n=>n.textContent==="D1 shuts off");h.nextElementSibling.lastChild.id="cutl2"})()');await tap(await spot('$("cutl2")'));assert.deepEqual(await js('[b.gfci,b.cutoffs]'),[{L1:true},{L2:'D1'}]);await shot('gfci-choices');assert.ok(await js('body.scrollWidth<=body.clientWidth'));
+ await button('Generate solution');assert.match(await js('body.textContent'),/GF1 protects itself and L1\..*D1 is set to shut off L2\./);await button('Open powered');await size(1280,800);await js('draw()');await wait(4600);await shot('gfci-wall');await size(390,844);await js('draw()');
+ const on=()=>js('["GF1","L1","L2"].filter(id=>evaluate(b).loads[id]).join()');assert.equal(await on(),'GF1,L1,L2');
+ await tap(await wallPoint(780,160));await shot('gfci-inspect-light');await button('Simulate a ground fault');assert.match(await js('body.textContent'),/GF1 tripped and cut the power/);assert.equal(await on(),'L2');await js('sheet.close()');await size(1280,800);await js('draw()');await shot('gfci-tripped');await size(390,844);await js('draw()');
+ await tap(await wallPoint(420,160));await shot('gfci-inspect-tripped');await button('Press RESET');assert.equal(await on(),'GF1,L1,L2');await button('Press TEST');assert.equal(await on(),'L2');await button('Press RESET');await js('sheet.close()');
+ await tap(await wallPoint(780,430));await button('Simulate a ground fault');assert.match(await js('body.textContent'),/Nothing tripped/);await js('sheet.close()');
+ await tap(await wallPoint(420,430));assert.equal(await on(),'GF1,L1');await tap(await wallPoint(420,430));assert.equal(await on(),'GF1,L1,L2');
+ // Moving the protected neutral to LINE by hand trips it at once.
+ for(const [w,h] of [[320,568],[390,844]]){await size(w,h);await js('openBench("GF1")');await wait(400);await shot('gfci-bench-'+w);await js('closeBench()')}
+ await js('openBench("GF1")');await wait(400);await drag(await end('L1','White'),await toClient('view.spots.N'));assert.equal(await js('partOf(b,"GF1").on'),false);assert.match(await js('$("note").textContent'),/GF1/);await js('closeBench();openBench("D1")');await wait(400);await shot('disconnect-bench');await js('closeBench()');
  await size(390,844);await js('activate(assignment("Guided practice","single-pole"))');assert.match(await js('$("coach").textContent'),/14\/2 Romex from P1 to S1/);await js('activate(Object.assign(solve(b),{exercise:"single-pole"}))');await shot('box-first');await js('openBench("L1")');await shot('box-bench-light');await js('closeBench()');
 
  // 12. A v1 project left in storage by the prototype opens and upgrades.
