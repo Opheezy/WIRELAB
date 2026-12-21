@@ -1,7 +1,7 @@
 const VERSION=2;
-const TYPES={panel:['L','N','G'],light:['L','N','G'],socket:['L','N','G'],fullsw:['L','N','G'],halfhot:['S','L','N','G'],switch:['A','B','G'],switch3:['C','T1','T2','G'],switch4:['A1','A2','B1','B2','G'],splice:['J'],jbox:[],gfci:['L','N','LH','LN','G'],disconnect:['A','B','G'],smoke:['L','N','I','G']};
-const names={panel:'Breaker panel',light:'Light fixture',socket:'Outlet (full hot)',fullsw:'Outlet (full switch)',halfhot:'Half-switched receptacle',switch:'Single-pole switch',switch3:'3-way switch',switch4:'4-way switch',splice:'Splice connector',jbox:'Junction box',gfci:'GFCI receptacle',disconnect:'Disconnect switch',smoke:'Smoke alarm'};
-const prefix={panel:'P',light:'L',socket:'R',fullsw:'R',halfhot:'R',switch:'S',switch3:'S',switch4:'S',splice:'J',jbox:'JB',gfci:'GF',disconnect:'D',smoke:'SA'};
+const TYPES={panel:['L','N','G'],light:['L','N','G'],socket:['L','N','G'],fullsw:['L','N','G'],halfhot:['S','L','N','G'],switch:['A','B','G'],dimmer:['A','B','G'],photocell:['A','N','B','G'],switch3:['C','T1','T2','G'],switch4:['A1','A2','B1','B2','G'],splice:['J'],jbox:[],gfci:['L','N','LH','LN','G'],disconnect:['A','B','G'],smoke:['L','N','I','G']};
+const names={panel:'Breaker panel',light:'Light fixture',socket:'Outlet (full hot)',fullsw:'Outlet (full switch)',halfhot:'Half-switched receptacle',switch:'Single-pole switch',dimmer:'Dimmer switch',photocell:'Photocell',switch3:'3-way switch',switch4:'4-way switch',splice:'Splice connector',jbox:'Junction box',gfci:'GFCI receptacle',disconnect:'Disconnect switch',smoke:'Smoke alarm'};
+const prefix={panel:'P',light:'L',socket:'R',fullsw:'R',halfhot:'R',switch:'S',switch3:'S',switch4:'S',dimmer:'S',photocell:'PC',splice:'J',jbox:'JB',gfci:'GF',disconnect:'D',smoke:'SA'};
 // Cap capacities are practice values for this simulator, not manufacturer ratings.
 const CAPS={orange:{max:2},yellow:{max:3},red:{max:6}};
 // Romex is named by gauge and insulated wires. The ground is extra, as on the jacket.
@@ -9,7 +9,7 @@ const CABLES={'14/2':['Black','White','Green'],'14/3':['Black','Red','White','Gr
 function cableKind(r){const have=r.cores.map(c=>c.color).sort().join();const kind=Object.keys(CABLES).find(k=>[...CABLES[k]].sort().join()===have);return kind||(r.cores.length===1?r.cores[0].color.toLowerCase():r.cores.length+' wires')}
 // A half-switched receptacle has the tab broken off on the brass side: the top half has its own switched hot,
 // the bottom half stays hot, and both halves share one neutral.
-const TERMINAL_LABELS={halfhot:{S:'Top · SW',L:'Bottom · hot',N:'Neutral',G:'Ground'},switch3:{C:'Common',T1:'Trav 1',T2:'Trav 2',G:'Ground'},switch4:{A1:'In A1',A2:'In A2',B1:'Out B1',B2:'Out B2',G:'Ground'},gfci:{L:'Line H',N:'Line N',LH:'Load H',LN:'Load N',G:'Ground'},disconnect:{A:'Line',B:'Load',G:'Ground'},smoke:{L:'Hot',N:'Neutral',I:'Signal',G:'Ground'}};
+const TERMINAL_LABELS={dimmer:{A:'Hot in',B:'To light',G:'Ground'},photocell:{A:'Hot in',N:'Neutral',B:'To light',G:'Ground'},halfhot:{S:'Top · SW',L:'Bottom · hot',N:'Neutral',G:'Ground'},switch3:{C:'Common',T1:'Trav 1',T2:'Trav 2',G:'Ground'},switch4:{A1:'In A1',A2:'In A2',B1:'Out B1',B2:'Out B2',G:'Ground'},gfci:{L:'Line H',N:'Line N',LH:'Load H',LN:'Load N',G:'Ground'},disconnect:{A:'Line',B:'Load',G:'Ground'},smoke:{L:'Hot',N:'Neutral',I:'Signal',G:'Ground'}};
 const TERMINAL_HELP={L:'line',N:'neutral',G:'ground',A:'contact A',B:'contact B',J:'joins all'};
 // Takes a part, or just its type. A panel with several circuits names each breaker's hot terminal.
 const terminalLabel=(p,t)=>p?.circuits>1?(HOTS.includes(t)?'C'+(HOTS.indexOf(t)+1)+' hot':{N:'Neutral',G:'Ground'}[t]):TERMINAL_LABELS[p?.type||p]?.[t]||t+' · '+TERMINAL_HELP[t];
@@ -22,7 +22,15 @@ const postsOf=p=>p.type==='panel'?[...hotsOf(p),'N','G']:TYPES[p.type];
 // `auto` is lab power: the panel feeds a project of any size, and the breaker numbers are only used with it off.
 const RULES={auto:true,amps:15,volts:120,percent:80,lightVA:100,socketVA:180,smokeVA:10,outlets:0,fill:false,gangBox:18,octagonBox:21.5,separate:false};
 const rulesOf=b=>({...RULES,...b.rules});
-const isSwitch=p=>['switch','switch3','switch4'].includes(p?.type);
+// A dimmer and a photocell each control lights by themselves, as a single-pole switch does. A photocell's `on` means it is
+// dark at its eye, which closes it. It is an electronic device, so unlike a switch it needs a neutral of its own.
+const isSingle=p=>['switch','dimmer','photocell'].includes(p?.type);
+const isSwitch=p=>isSingle(p)||['switch3','switch4'].includes(p?.type);
+const isPhotocell=p=>p?.type==='photocell';
+// Parts a tap works when the power is on.
+const isOperated=p=>isSwitch(p)||p?.type==='disconnect';
+// How bright a dimmer lets its lights go, in percent.
+const DIM_LEAST=10,dimLevel=p=>p.level??100;
 const isLoad=p=>['light','socket','fullsw','halfhot','gfci','smoke'].includes(p?.type);
 const isOutlet=p=>['socket','fullsw','halfhot','gfci'].includes(p?.type);
 // The type says how an outlet is fed. A `socket` is always hot. These two need a switch, for all of it or its top half.
@@ -34,13 +42,13 @@ const canFeed=p=>!!p&&!['panel','splice'].includes(p.type);
 // Terminals that hold a traveler: the wires between 3-way and 4-way switches.
 const TRAVELERS=['T1','T2','A1','A2','B1','B2'];
 // Devices with no neutral terminal. White wires pass through them under a cap.
-const noNeutral=p=>isSwitch(p)||p?.type==='disconnect';
+const noNeutral=p=>isOperated(p)&&!isPhotocell(p);
 // A GFCI passes hot and neutral from LINE to LOAD until it trips. A disconnect opens the hot only.
 // For both, `on` is the working position.
 // Which terminals a switch joins in each position. A 3-way moves its common between travelers.
 // A 4-way passes the travelers straight through or crosses them.
 function contacts(p,on){
- if(p.type==='switch')return on?[['A','B']]:[];
+ if(isSingle(p))return on?[['A','B']]:[];
  if(p.type==='switch3')return [['C',on?'T2':'T1']];
  if(p.type==='switch4')return on?[['A1','B2'],['A2','B1']]:[['A1','B1'],['A2','B2']];
  if(p.type==='gfci')return on?[['L','LH'],['N','LN']]:[];
@@ -92,7 +100,7 @@ function migrate(b){
 function checkFile(b){migrate(b);if(b?.version!==VERSION||typeof b.id!=='string'||typeof b.name!=='string'||!Array.isArray(b.parts)||!Array.isArray(b.routes)||!b.requirements||typeof b.requirements!=='object'||![b.width,b.height,b.grid].every(n=>Number.isFinite(n)&&n>=0)||b.width<200||b.height<200)throw Error('Invalid project format');
  // A cable's chosen knockouts must look like side:number, or the router picks instead.
  for(const r of b.routes)if(r&&typeof r==='object')for(const k of ['ka','kz']){if(r[k]!==undefined&&!/^[0-3]:\d{1,2}$/.test(r[k]))delete r[k]}for(const r of b.routes)if(r&&typeof r==='object'&&r.lock!==undefined&&r.lock!==true)delete r.lock;
- let ids=new Set();for(const p of b.parts){if(!Object.hasOwn(TYPES,p.type)||!/^\w+$/.test(p.id)||ids.has(p.id)||![p.x,p.y,p.angle].every(Number.isFinite))throw Error('Invalid component');ids.add(p.id);if(p.circuits!==undefined&&(p.type!=='panel'||![1,2,3].includes(p.circuits)))throw Error('Invalid panel');
+ let ids=new Set();for(const p of b.parts){if(!Object.hasOwn(TYPES,p.type)||!/^\w+$/.test(p.id)||ids.has(p.id)||![p.x,p.y,p.angle].every(Number.isFinite))throw Error('Invalid component');ids.add(p.id);if(p.level!==undefined&&(p.type!=='dimmer'||!Number.isInteger(p.level)||p.level<DIM_LEAST||p.level>100))delete p.level;if(p.circuits!==undefined&&(p.type!=='panel'||![1,2,3].includes(p.circuits)))throw Error('Invalid panel');
   if(p.type==='jbox'||p.splices!==undefined){const seen=new Set(),slots=new Set();if((p.type==='jbox'&&typeof p.open!=='boolean')||p.type==='splice'||!Array.isArray(p.splices)||!p.splices.every(s=>{const ok=s&&/^W\d+$/.test(s.id)&&!seen.has(s.id)&&Number.isInteger(s.slot)&&s.slot>=0&&s.slot<100&&!slots.has(s.slot)&&(s.cap===null||Object.hasOwn(CAPS,s.cap))&&typeof s.tight==='boolean'&&(!s.tight||s.cap)&&(s.spare===undefined||(s.spare===true&&s.tight));seen.add(s?.id);slots.add(s?.slot);return ok}))throw Error('Invalid splices on '+p.id)}}
  if(b.rules!==undefined&&(!b.rules||typeof b.rules!=='object'||!Object.entries(b.rules).every(([k,v])=>Object.hasOwn(RULES,k)&&typeof v===typeof RULES[k]&&(typeof v==='boolean'||(Number.isFinite(v)&&v>=0)))))throw Error('Invalid board rules');
  if(b.circuits!==undefined&&(!b.circuits||typeof b.circuits!=='object'||!Object.entries(b.circuits).every(([k,v])=>ids.has(k)&&[...CIRCUITS,'own'].includes(v))))throw Error('Invalid circuit choice');

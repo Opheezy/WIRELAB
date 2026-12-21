@@ -48,6 +48,12 @@ A **disconnect switch** opens the hot to whatever is wired after it. White wires
 
 In **Circuit solver**, mark the loads that need GFCI protection and the loads each disconnect shuts off. The solver feeds them from the LOAD side of the nearest suitable GFCI or from the disconnect, and leaves everything else ahead of it. Test checks both.
 
+## Dimmers and photocells
+
+A **dimmer** wires like a single-pole switch, with constant hot on Hot in and the lights on To light. With power on, tap it to turn it on, then slide its brightness. It is for lights only: Test and the solver refuse a receptacle on a dimmer. Real dimmers need bulbs marked dimmable, and both carry a wattage limit. Neither is modeled, and there is no 3-way dimmer.
+
+A **photocell** turns its lights on when it is dark. It has three wires besides ground: hot in, its own neutral, and the switched wire to the lights. Without the neutral it never works, and Test says so. With power on, tap it to cover its eye, as you would to test one in daylight. Put either one in a switch group by itself. A photocell with a switch or a timer ahead of it is not supported by the solver.
+
 ## Outlets
 
 The outlet you place tells the solver how to feed it. The parts bar calls them Full hot, Full switch, Half-hot and GFCI:

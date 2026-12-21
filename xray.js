@@ -22,7 +22,7 @@ function xrayFlow(b,{outlets=true,fault=''}={}){
  const each=(type,f)=>b.parts.filter(p=>p.type===type).forEach(f);
  each('gfci',p=>{job(at(p,'LH'),'hot');job(at(p,'LN'),'neutral')});each('disconnect',p=>job(at(p,'B'),'hot'));
  each('switch3',p=>{job(at(p,'T1'),'traveler');job(at(p,'T2'),'traveler')});each('switch4',p=>['A1','A2','B1','B2'].forEach(t=>job(at(p,t),'traveler')));
- each('switch',p=>{job(at(p,'A'),'switched');job(at(p,'B'),'switched')});each('switch3',p=>job(at(p,'C'),'switched'));each('smoke',p=>job(at(p,'I'),'signal'));
+ for(const t of ['switch','dimmer','photocell'])each(t,p=>{job(at(p,'A'),'switched');job(at(p,'B'),'switched')});each('switch3',p=>job(at(p,'C'),'switched'));each('smoke',p=>job(at(p,'I'),'signal'));
  const live=new Set(hots.map(t=>find(at(src,t))));
  for(const [id,k] of Object.entries(nodeOf)){out.role[id]=k&&jobs.get(alone(k))||'none';out.live[id]=out.on&&!!k&&live.has(find(k))}
  if(!out.on)return out;
@@ -31,7 +31,7 @@ function xrayFlow(b,{outlets=true,fault=''}={}){
  const feed=p=>HOTS[CIRCUITS.indexOf(state.circuits[p.id])];
  for(const p of b.parts.filter(isLoad)){
   if(!state.loads[p.id]||!feed(p)||(!outlets&&isOutlet(p)))continue;
-  const I=loadVA(b,p)/volts,flip=find(at(p,'L'))===find(at(src,'N')),[h,n]=flip?['N','L']:[p.type==='halfhot'?'S':'L','N'];if(!I)continue;
+  const I=loadVA(b,p)/volts*(state.dim[p.id]??1),flip=find(at(p,'L'))===find(at(src,'N')),[h,n]=flip?['N','L']:[p.type==='halfhot'?'S':'L','N'];if(!I)continue;
   put(at(src,feed(p)),I);put(at(p,h),-I);put(at(p,n),I);put(at(src,'N'),-I);out.works[p.id]=flip?-I:I;out.supply[feed(p)]=(out.supply[feed(p)]||0)+I}
  const bad=fault&&partOf(b,fault);
  if(bad&&state.loads[fault]&&feed(bad)){const path=find(at(bad,'G'))===find(at(src,'G'));out.fault={id:fault,path,from:feed(bad)};
@@ -61,7 +61,7 @@ const ROLES={
 // --- Places inside a box, measured from its center before rotation.
 const INSIDE={
  light:{L:[-14,8],N:[14,8],G:[0,24]},socket:{L:[14,2],N:[-14,2],G:[0,31]},fullsw:{L:[14,2],N:[-14,2],G:[0,31]},halfhot:{S:[14,-16],L:[14,18],N:[-14,2],G:[0,31]},smoke:{L:[-15,-10],N:[15,-10],I:[-15,14],G:[15,14]},
- gfci:{L:[14,18],N:[-14,18],LH:[14,-18],LN:[-14,-18],G:[0,34]},switch:{A:[13,16],B:[13,-18],G:[-13,28]},
+ gfci:{L:[14,18],N:[-14,18],LH:[14,-18],LN:[-14,-18],G:[0,34]},switch:{A:[13,16],B:[13,-18],G:[-13,28]},dimmer:{A:[13,16],B:[13,-18],G:[-13,28]},photocell:{A:[13,16],B:[13,-18],N:[-13,-18],G:[-13,28]},
  switch3:{C:[13,16],T1:[-13,-18],T2:[13,-18],G:[-13,28]},switch4:{A1:[-13,-18],A2:[13,-18],B1:[-13,14],B2:[13,14],G:[0,34]},
  disconnect:{A:[12,-26],B:[12,20],G:[-16,34]},panel:{L:[-22,-28],L2:[-22,-6],L3:[-22,16],N:[22,-16],G:[22,24]},splice:{J:[0,0]}};
 const BOX_CAPS=[[-15,-13],[15,-13],[-15,14],[15,14],[0,0],[0,-27],[0,28],[-28,0],[28,0]],DEVICE_CAPS=[[0,4],[0,-10],[0,16],[-8,-28],[8,-28]];

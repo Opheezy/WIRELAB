@@ -9,7 +9,7 @@ const inWords=n=>['no','one','two','three','four','five','six','seven','eight'][
 const some=(n,one,many=one+'s')=>inWords(n)+' '+(n===1?one:many);
 const andList=list=>list.length<2?list.join(''):list.slice(0,-1).join(', ')+' and '+list.at(-1);
 const capital=s=>s[0].toUpperCase()+s.slice(1);
-const KIND={switch:'single-pole',switch3:'3-way',switch4:'4-way',socket:'full hot outlet',fullsw:'full switch outlet',halfhot:'half-switched receptacle',gfci:'GFCI receptacle'};
+const KIND={switch:'single-pole',dimmer:'dimmer',photocell:'photocell',switch3:'3-way',switch4:'4-way',socket:'full hot outlet',fullsw:'full switch outlet',halfhot:'half-switched receptacle',gfci:'GFCI receptacle'};
 const isWired=(b,id)=>b.routes.some(r=>r.a===id||r.z===id);
 const sameSet=(x,y)=>x.length===y.length&&x.every(v=>y.includes(v));
 const passes=w=>{const t=validate(w);return t.pass&&!checkRules(w,t.circuits).length};
@@ -25,7 +25,7 @@ function readWall(b){
  for(const p of loads){
   const ids=sw.filter(id=>notice[p.id].has(id)),rest=!!look(new Set())[p.id];
   if(!ids.length){out[p.id]=rest?{ids,always:true}:{ids,dead:true};continue}
-  let fair=ids.length<=8&&!(ids.length===1&&rest&&partOf(b,ids[0]).type==='switch');
+  let fair=ids.length<=8&&!(ids.length===1&&rest&&isSingle(partOf(b,ids[0])));
   for(let i=0;fair&&i<2**ids.length;i++){const on=ids.filter((_,j)=>i>>j&1);fair=look(new Set(on))[p.id]===(rest!==(on.length%2===1))}
   out[p.id]=fair?{ids}:{ids,unclear:true}}
  return out
@@ -52,7 +52,7 @@ function adoptWiring(b,read=readWall(b)){
 function onlyControl(b){const ids=b.parts.filter(isSwitch).map(p=>p.id);return ids.length&&fitsJob(b,ids)?ids:null}
 // A switched outlet with no switch chosen gets the only control there is. With more than one, the student picks.
 function soleControl(b){
- const ids=onlyControl(b),list=ids?b.parts.filter(p=>isSwitchedOutlet(p)&&!controlIds(b,b.requirements[p.id])?.length).map(p=>p.id):[];
+ const ids=onlyControl(b),list=ids&&partOf(b,ids[0]).type!=='dimmer'?b.parts.filter(p=>isSwitchedOutlet(p)&&!controlIds(b,b.requirements[p.id])?.length).map(p=>p.id):[];
  for(const id of list)b.requirements[id]=ids.join('+');
  return list.length?[andList(list)+(list.length===1?' works':' work')+' from '+andList(ids)+', the only '+(ids.length===1?'switch':'switches')+' here']:[]
 }
@@ -64,7 +64,9 @@ function sortOutlets(b){
  return b
 }
 const wantTypes=n=>n===1?['switch']:['switch3','switch3',...Array(n-2).fill('switch4')];
-const fitsJob=(b,ids)=>String(ids.map(id=>partOf(b,id).type).sort())===String(wantTypes(ids.length).sort());
+// A dimmer or a photocell does a single-pole's job.
+const jobType=p=>isSingle(p)?'switch':p.type;
+const fitsJob=(b,ids)=>String(ids.map(id=>jobType(partOf(b,id))).sort())===String(wantTypes(ids.length).sort());
 
 // Every problem with what is being asked for. \`actions\` are choices only the student can make.
 function diagnose(b,read=readWall(b)){
@@ -78,15 +80,15 @@ function diagnose(b,read=readWall(b)){
   const now=read[p.id],wiredTo=isWired(b,p.id)&&now.ids.length?'Its wiring reaches '+andList(now.ids)+' now'+(now.unclear?', but they do not work it cleanly.':'.'):isWired(b,p.id)&&now.dead?'It has cable but gets no power now.':'It is not wired yet.';
   if(isSwitchedOutlet(p)){
    // Its type already says it is switched. The only question left is which switch.
-   const used=new Set(groups.flatMap(g=>g.ids)),free=b.parts.filter(s=>isSwitch(s)&&!used.has(s.id)),ones=free.filter(s=>s.type==='switch').slice(0,4).map(s=>[s.id]),ways=free.filter(s=>s.type!=='switch').map(s=>s.id),picks=[...ones,...(ways.length>1&&fitsJob(b,ways)?[ways]:[])];
-   const acts=[...groups.slice(0,3).map(g=>({label:'Same switch as '+andList(g.loads),set:set([p.id],g.ids.join('+'))})),...picks.map(ids=>({label:'Use '+andList(ids),set:set([p.id],ids.join('+'))}))];
+   const used=new Set(groups.flatMap(g=>g.ids)),free=b.parts.filter(s=>isSwitch(s)&&!used.has(s.id)),ones=free.filter(s=>isSingle(s)&&s.type!=='dimmer').slice(0,4).map(s=>[s.id]),ways=free.filter(s=>!isSingle(s)).map(s=>s.id),picks=[...ones,...(ways.length>1&&fitsJob(b,ways)?[ways]:[])];
+   const acts=[...groups.filter(g=>!g.ids.some(id=>partOf(b,id).type==='dimmer')).slice(0,3).map(g=>({label:'Same switch as '+andList(g.loads),set:set([p.id],g.ids.join('+'))})),...picks.map(ids=>({label:'Use '+andList(ids),set:set([p.id],ids.join('+'))}))];
    add1('missing',[p.id],'Which switch works '+p.id+'?',p.id+' is a '+KIND[p.type]+'. '+wiredTo,acts.length?'Choose one:':'Place a switch for it on the wall, or make it always hot.',acts.length?acts:[{label:'Make it a full hot outlet',set:b=>swapDevice(b,p.id,'socket')}]);continue}
   add1('missing',[p.id],p.id+' has no control chosen.','The solver cannot tell what should turn it on. '+wiredTo,'Choose one:',[...groups.slice(0,3).map(g=>({label:'Work it with '+andList(g.loads),set:set([p.id],g.ids.join('+'))})),{label:'Keep it always on',set:set([p.id],'always')}])}
  for(const g of groups){if(fitsJob(b,g.ids))continue;
-  const n=g.ids.length,kinds=['switch3','switch4','switch'].map(t=>[t,g.ids.filter(id=>partOf(b,id).type===t)]).filter(x=>x[1].length),who=andList(g.loads);
+  const n=g.ids.length,kinds=['switch3','switch4','switch','dimmer','photocell'].map(t=>[t,g.ids.filter(id=>partOf(b,id).type===t)]).filter(x=>x[1].length),who=andList(g.loads);
   const have=andList(kinds.map(([t,ids])=>some(ids.length,KIND[t])));
   if(n===1)add1('mix',g.ids,g.ids[0]+' is a '+KIND[partOf(b,g.ids[0]).type]+' working '+who+' by itself.','Control from one place takes a single-pole switch. A 3-way only moves power between two travelers, and a 4-way only crosses them, so each needs partners.','Swap it for a single-pole, or add switches to the group.');
-  else add1('mix',g.ids,andList(g.ids)+' cannot all work '+who+' as they are.','Control from '+inWords(n)+' places takes two 3-ways, one at each end'+(n>2?', and '+some(n-2,'4-way')+' between them':'')+'. This group has '+have+'. '+(kinds.some(([t,ids])=>t==='switch3'&&ids.length>2)?'A 3-way in the middle has one common, so it cannot pass both travelers on.':kinds.some(([t])=>t==='switch')?'A single-pole has no travelers, so it can only cut the others off.':'A 4-way at the end has no common for the feed or the light.'),'Swap '+some(wantTypes(n).length-matchCount(b,g.ids),'switch','switches')+', or use fewer.')}
+  else add1('mix',g.ids,andList(g.ids)+' cannot all work '+who+' as they are.','Control from '+inWords(n)+' places takes two 3-ways, one at each end'+(n>2?', and '+some(n-2,'4-way')+' between them':'')+'. This group has '+have+'. '+(kinds.some(([t,ids])=>t==='switch3'&&ids.length>2)?'A 3-way in the middle has one common, so it cannot pass both travelers on.':kinds.some(([t])=>['switch','dimmer','photocell'].includes(t))?'A '+KIND[kinds.find(([t])=>['switch','dimmer','photocell'].includes(t))[0]]+' has no travelers, so it can only cut the others off.':'A 4-way at the end has no common for the feed or the light.'),'Swap '+some(wantTypes(n).length-matchCount(b,g.ids),'switch','switches')+', or use fewer.')}
  const shared=[...new Set(groups.flatMap(g=>g.ids))].filter(id=>groups.filter(g=>g.ids.includes(id)).length>1);
  if(shared.length){const mine=groups.filter(g=>g.ids.some(id=>shared.includes(id))),loads=mine.flatMap(g=>g.loads),all=b.parts.filter(s=>mine.some(g=>g.ids.includes(s.id))).map(s=>s.id);
   add1('conflict',shared,andList(shared)+(shared.length===1?' is':' are')+' in more than one group.',mine.map(g=>andList(g.loads)+' on '+andList(g.ids)).join(', and ')+'. One switch has one output, so it cannot work two groups on its own.','Choose one:',[{label:'Work '+andList(loads)+' together from '+andList(all),set:set(loads,all.join('+'))},
@@ -100,7 +102,7 @@ function diagnose(b,read=readWall(b)){
   for(const m of new Set(found)){const gfci=/needs GFCI protection\. Place a GFCI/.test(m);add1(gfci?'gfci':'supply',[],m,'','')}}
  return out
 }
-function matchCount(b,ids){const left=wantTypes(ids.length);return ids.filter(id=>{const i=left.indexOf(partOf(b,id).type);if(i<0)return false;left.splice(i,1);return true}).length}
+function matchCount(b,ids){const left=wantTypes(ids.length);return ids.filter(id=>{const i=left.indexOf(jobType(partOf(b,id)));if(i<0)return false;left.splice(i,1);return true}).length}
 
 // Ways to make the parts fit the job. Each is a copy of the wall with devices swapped or a switch left out.
 function repairs(b,problems,read){
@@ -112,7 +114,7 @@ function repairs(b,problems,read){
   else for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)list.push(option(g.ids.map((_,k)=>k===i||k===j?'switch3':'switch4')));
   list.sort((x,y)=>x.cost-y.cost);list.splice(3);
   // Or leave out the switches that do not fit, if two 3-ways remain.
-  const of=t=>g.ids.filter(id=>partOf(b,id).type===t).sort((x,y)=>now.includes(y)-now.includes(x)),ends=of('switch3').slice(0,2),keep=ends.length===2?g.ids.filter(id=>ends.includes(id)||of('switch4').includes(id)):of('switch').slice(0,1);
+  const of=t=>g.ids.filter(id=>jobType(partOf(b,id))===t).sort((x,y)=>now.includes(y)-now.includes(x)),ends=of('switch3').slice(0,2),keep=ends.length===2?g.ids.filter(id=>ends.includes(id)||of('switch4').includes(id)):of('switch').slice(0,1);
   if(keep.length&&keep.length<n)list.push({swaps:[],drop:{loads:g.loads,ids:keep,left:g.ids.filter(id=>!keep.includes(id))},cost:1e3});
   sets.push(list)}
  if(problems.some(p=>p.code==='gfci')){const need=b.parts.filter(p=>b.gfci?.[p.id]),near=p=>Math.min(...need.map(q=>p===q?0:apart(p,q)));
@@ -136,7 +138,7 @@ function patchWall(target,old,read,was){
  const w=clone(target),at=id=>partOf(w,id),src=w.parts.find(p=>p.type==='panel'),circ={...was},most=circuitVA(w),r=rulesOf(w);
  Object.assign(w,{power:false,tripped:false,breakerOpen:false});for(const p of w.parts){if(['gfci','disconnect'].includes(p.type))p.on=true;if(isAlarm(p))p.on=false}
  for(const p of w.parts)if(isWired(w,p.id)&&partOf(old,p.id).type!==p.type&&p.type!=='gfci')stop(p.id+' changes type');
- const hotOf=p=>({switch:'A',switch3:'C',switch4:'A1'})[p.type]||'L',fresh=id=>!isWired(w,id);
+ const hotOf=p=>({switch:'A',dimmer:'A',photocell:'A',switch3:'C',switch4:'A1'})[p.type]||'L',fresh=id=>!isWired(w,id);
  function land(p,c,k,node){
   if(node==='cap'){const taped=tapedWhites(w),s=splicesOf(p).find(s=>partEnds(w,p.id).some(e=>e.c!==c&&!taped.has(e.r.id+':'+e.c.id)&&e.c.color==='White'&&e.c[e.k]===s.id));if(!s)return capTogether(p,[{c,k}]);node=s.id}
   c[k]=node;const s=splicesOf(p).find(s=>s.id===node);if(!s)return;
@@ -181,7 +183,7 @@ function patchWall(target,old,read,was){
   const line=switchPath(w,g.ids),ways=(line.length>1?[line,[...line].reverse()]:[line]).map(path=>({path,s:nearest(at(path[0]),supply(g.loads),2),out:Math.min(...g.loads.map(id=>apart(at(id),at(path.at(-1)))))})).filter(x=>x.s).sort((x,y)=>x.s.cost+x.out-y.s.cost-y.out);
   if(!ways.length)stop('No box can feed '+g.ids[0]);const {path,s}=ways[0];take(s,g.loads);run(s.p,at(path[0]),'14/2',s.from,feedTo(at(path[0])));
   for(let i=1;i<path.length;i++)run(at(path[i-1]),at(path[i]),'14/3',out(path[i-1]),into(path[i]));
-  const last=path.at(-1),cap=splicesOf(at(last)).find(s=>partEnds(w,last).some(e=>e.c.color==='White'&&e.c[e.k]===s.id)).id;
+  const last=path.at(-1),cap=isPhotocell(at(last))?'N':splicesOf(at(last)).find(s=>partEnds(w,last).some(e=>e.c.color==='White'&&e.c[e.k]===s.id))?.id||stop('No neutral at '+last);
   join(g.loads,()=>[{hot:key(last,path.length>1?'C':'B'),neutral:key(last,cap),circuit:s.z.circuit}])}
  return w;
 

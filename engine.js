@@ -10,15 +10,19 @@ function wiresOf(b){
  return {issues,links}
 }
 function evaluate(b,states={},energized=b.power&&!b.tripped&&!b.breakerOpen,wires=wiresOf(b)){
- const issues=[...wires.issues],links=wires.links,faults=[],unsupported=[],loads={},halves={},circuits={},sounding={},sources=b.parts.filter(p=>p.type==='panel');
+ const issues=[...wires.issues],links=wires.links,faults=[],unsupported=[],loads={},halves={},dim={},circuits={},sounding={},sources=b.parts.filter(p=>p.type==='panel');
  // Electrical nets, with the contacts of some devices held open.
  const isOn=p=>states[p.id]??p.on,locked=new Set(),pairs=off=>b.parts.filter(p=>!off.has(p.id)).flatMap(p=>contacts(p,isOn(p)).map(c=>c.map(t=>key(p.id,t))));
  const nets=off=>{const parent=new Map(),find=k=>{while(parent.has(k))k=parent.get(k);return k};for(let [a,z] of [...links,...pairs(off)]){a=find(a);z=find(z);if(a!==z)parent.set(z,a)}return find};
  let find=nets(locked);
- if(sources.length!==1){unsupported.push('Exactly one breaker panel is required');return {issues,unsupported,loads,halves:{},circuits,faults,sounding,groups:[],joined:[],short:false}}
+ if(sources.length!==1){unsupported.push('Exactly one breaker panel is required');return {issues,unsupported,loads,halves:{},dim,circuits,faults,sounding,groups:[],joined:[],short:false}}
  const net=(p,t)=>find(key(p.id,t)),src=sources[0],hots=hotsOf(src),gfcis=b.parts.filter(p=>p.type==='gfci'&&isOn(p));
  // A GFCI fed on its LOAD terminals will not set, so nothing passes through it.
  for(const g of gfcis){const f=nets(new Set([...locked,g.id])),hot=t=>hots.some(h=>f(key(src.id,h))===f(key(g.id,t)));if(hot('LH')&&!hot('L'))locked.add(g.id)}
+ if(locked.size)find=nets(locked);
+ // A photocell only works with its own neutral, and with the feed on its input. Otherwise it never closes.
+ for(const p of b.parts.filter(p=>isPhotocell(p)&&!isIdle(b,p))){const f=nets(new Set([...locked,p.id])),at=t=>f(key(p.id,t)),live=t=>hots.some(h=>f(key(src.id,h))===at(t));
+  const why=at('N')!==f(key(src.id,'N'))?'needs a neutral to work. Land a white neutral on it':live('B')&&!live('A')?'is wired backward. The hot goes on Hot in, and the light on To light':'';if(why){issues.push(p.id+' · '+why);locked.add(p.id)}}
  if(locked.size)find=nets(locked);
  const live=hots.map(t=>net(src,t)),n=net(src,'N'),g=net(src,'G'),short=live.includes(n)||live.includes(g);
  if(short)issues.push(src.id+' · line short to '+(live.includes(n)?'neutral':'ground'));
@@ -38,6 +42,8 @@ function evaluate(b,states={},energized=b.power&&!b.tripped&&!b.breakerOpen,wire
  if(!known.includes(a)&&!known.includes(z)&&a!==z)unsupported.push(p.id+' · floating load network');
  const works=t=>!!(energized&&!short&&(p.type!=='gfci'||isOn(p))&&((live.includes(t)&&z===n)||reverse));
  if(half){halves[p.id]={top:works(s),bottom:works(a)};loads[p.id]=halves[p.id].top}else loads[p.id]=works(a)}
+ // A light is dimmed by a dimmer when it would go out without it.
+ for(const d of b.parts.filter(p=>p.type==='dimmer'&&isOn(p)&&!isIdle(b,p))){const f=nets(new Set([...locked,d.id])),hot=hots.map(h=>f(key(src.id,h)));for(const p of b.parts)if(isLoad(p)&&(p.type==='halfhot'?['S','L']:['L']).some(t=>live.includes(net(p,t))&&!hot.includes(f(key(p.id,t))))){dim[p.id]=Math.min(dim[p.id]??1,dimLevel(d)/100);if(p.type!=='light')issues.push(p.id+' · is fed through dimmer '+d.id+'. A dimmer is for lights only')}}
  const groups=alarmGroups();
  // A GFCI trips when the current going out on its hot does not all come back on its neutral.
  if(!short)for(const g of gfcis){if(locked.has(g.id)||!live.includes(net(g,'L')))continue;
@@ -46,7 +52,7 @@ function evaluate(b,states={},energized=b.power&&!b.tripped&&!b.breakerOpen,wire
   const why=f(key(g.id,'LN'))===f(key(src.id,'G'))?'a neutral touches ground after it':!past(g,'LH')||!past(g,'LN')?'a LOAD wire is also tied to the wiring ahead of it':split?split.id+' needs both its hot and its neutral from the LOAD side':'';
   if(why){faults.push({id:g.id,why});issues.push(g.id+' · will trip because '+why)}}
  if(hots.length>1&&!short)neutralIssues(b,src,pairs(locked),links,circuits).forEach(m=>issues.push(m));
- return {issues,unsupported,loads,halves,circuits,faults,sounding,groups,joined:pairs(locked),short}
+ return {issues,unsupported,loads,halves,dim,circuits,faults,sounding,groups,joined:pairs(locked),short}
  // Alarms whose signal wires meet. Smoke at one (its `on`) sounds every powered alarm in its group.
  function alarmGroups(){
   const found=new Map();
@@ -70,7 +76,7 @@ function tapedWhites(b){
  return out
 }
 // A switch or disconnect with no cable yet does nothing, so it is not a fault.
-const isIdle=(b,p)=>noNeutral(p)&&!b.routes.some(r=>r.a===p.id||r.z===p.id);
+const isIdle=(b,p)=>isOperated(p)&&!b.routes.some(r=>r.a===p.id||r.z===p.id);
 // The switch positions to test, starting with every switch off. Up to eight switches get every combination. On a bigger
 // wall each group gets every combination of its own switches, with all the others off and then on.
 function switchStates(b,sw){
@@ -129,7 +135,7 @@ function validate(b){
  for(const g of gfcis){const off=evaluate(b,{...states,[g.id]:false},true,wires).loads;for(const p of loads)if(p!==g&&r.loads[p.id])((off[p.id]?kept:lost)[p.id]??=new Set()).add(g.id)}
  for(const p of loads)if(p.type==='halfhot'&&!r.halves[p.id]?.bottom&&r.halves[p.id])errors.add(p.id+' · bottom half has no power. Land constant hot on its bottom brass screw');
  for(const p of loads){let req=b.requirements[p.id],ids=controlIds(b,req);if(!ids)continue;if(i===0)rest[p.id]=r.loads[p.id];
-  const want=!ids.length||(ids.length===1&&partOf(b,ids[0]).type==='switch'?states[ids[0]]:ids.reduce((v,id)=>v!==states[id],rest[p.id]));if(r.loads[p.id]!==want)errors.add(p.id+' · fails required control ('+req+')')}}
+  const want=!ids.length||(ids.length===1&&isSingle(partOf(b,ids[0]))?states[ids[0]]:ids.reduce((v,id)=>v!==states[id],rest[p.id]));if(r.loads[p.id]!==want)errors.add(p.id+' · fails required control ('+req+')')}}
  const guards={};for(const p of loads){const by=[...(lost[p.id]||[])].filter(g=>!kept[p.id]?.has(g));if(by.length)guards[p.id]=by;if(b.gfci?.[p.id]&&p.type!=='gfci'&&!by.length)errors.add(p.id+' · needs GFCI protection. Feed it from the LOAD side of a GFCI receptacle')}
  for(const p of loads){const want=b.circuits?.[p.id],have=circuits[p.id];if(!want||!have)continue;
   if(want==='own'){if(loads.some(q=>q!==p&&circuits[q.id]===have&&!(isAlarm(p)&&isAlarm(q))))errors.add(p.id+' · needs a circuit of its own')}

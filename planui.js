@@ -18,6 +18,7 @@ function requirements(stay){
   el('small',g.ids.length?'Worked by '+andList(g.ids):'No switch chosen yet',text);
   btn(groupOpen===i?'Done':'Edit',()=>{groupOpen=groupOpen===i?-1:i;again()},head);
   if(g.ids.length&&g.loads.length&&!fitsJob(b,g.ids))el('p',g.ids.length===1?'A '+KIND[partOf(b,g.ids[0]).type]+' cannot work alone. The solver will show a fix.':'These switches do not fit together yet. The solver will show a fix.',card,'amber');
+  if(g.ids.length===1&&partOf(b,g.ids[0]).type==='dimmer'){const no=g.loads.filter(id=>partOf(b,id).type!=='light');if(no.length)el('p',g.ids[0]+' is a dimmer, which is for lights only. Take out '+andList(no)+'.',card,'amber')}
   if(groupOpen!==i)return;
   const inside=(title,list,on,label,tap)=>{el('small',title,card);const row=chips(list,on,label,tap);card.append(row)};
   inside('Works these',loads.filter(p=>p.type!=='socket'),p=>g.loads.includes(p.id),p=>p.id,(p,yes)=>write(always=>{always.delete(p.id);for(const o of groupEdit)o.loads=o.loads.filter(id=>id!==p.id);if(!yes)g.loads=loads.filter(q=>q===p||g.loads.includes(q.id)).map(q=>q.id)}));
@@ -94,7 +95,7 @@ function showSteps(r,i){
 // Puts the plan on the wall as one change, so one undo brings the old wall back.
 function applyPlan(r,p){
  if(JSON.stringify([b.parts.map(q=>[q.id,q.type,q.x,q.y]),b.routes])!==JSON.stringify([r.old.parts.map(q=>[q.id,q.type,q.x,q.y]),r.old.routes]))throw Error('The wall has changed since this plan was made. Generate it again.');
- const w=clone(p.w);edit(()=>{for(const q of w.parts)if(isSwitch(q))q.on=partOf(b,q.id).on;Object.assign(b,{parts:w.parts,routes:w.routes,requirements:w.requirements,power:false,tripped:false,breakerOpen:false});for(const k of ['gfci','cutoffs','circuits'])if(w[k])b[k]=w[k]});
+ const w=clone(p.w);edit(()=>{for(const q of w.parts)if(isSwitch(q)){const now=partOf(b,q.id);q.on=now.on;if(now.level)q.level=now.level}Object.assign(b,{parts:w.parts,routes:w.routes,requirements:w.requirements,power:false,tripped:false,breakerOpen:false});for(const k of ['gfci','cutoffs','circuits'])if(w[k])b[k]=w[k]});
  sheet.close();msg('Done. Power is off. Turn it on and try the switches, or tap Undo to go back.')
 }
 // The wall after the plan, with what is new, gone and swapped marked on it.

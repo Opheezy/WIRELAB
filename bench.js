@@ -102,7 +102,7 @@ function renderBench(){
  const {p,W,H,T}=view,focus=document.activeElement?.closest?.('#stage [tabindex]'),at=focus&&{...focus.dataset};
  if(pick?.startsWith('e:')&&!view.ends.some(e=>'e:'+e.ref===pick))pick=null;
  if(pick?.startsWith('s:')&&!p.splices?.some(s=>'s:'+s.id===pick))pick=null;
- $('benchtitle').textContent=p.id+' · '+({jbox:'Box',switch:'Switch',switch3:'3-way',switch4:'4-way',light:'Light',socket:'Full hot',fullsw:'Full switch',halfhot:'Half-hot',panel:'Panel',splice:'Connector',gfci:'GFCI',disconnect:'Disconnect',smoke:'Smoke'})[p.type];$('benchlid').textContent=p.type==='jbox'?'Close lid':'Done';
+ $('benchtitle').textContent=p.id+' · '+({jbox:'Box',switch:'Switch',dimmer:'Dimmer',photocell:'Photocell',switch3:'3-way',switch4:'4-way',light:'Light',socket:'Full hot',fullsw:'Full switch',halfhot:'Half-hot',panel:'Panel',splice:'Connector',gfci:'GFCI',disconnect:'Disconnect',smoke:'Smoke'})[p.type];$('benchlid').textContent=p.type==='jbox'?'Close lid':'Done';
  $('benchundo').disabled=!past.length;$('benchredo').disabled=!future.length;
  stage.setAttribute('viewBox','0 0 '+W+' '+H);
  const cables=view.cables.map(c=>{const flat=c.side==='left'||c.side==='right',s=c.side==='left'||c.side==='top'?-1:1;
@@ -128,7 +128,7 @@ function renderBench(){
 function renderStrip(){
  const strip=$('strip'),state=evaluate(b);strip.replaceChildren();
  btn(powerLabel(),()=>$('power').onclick(),strip,b.power&&!b.tripped?'live':'').id='benchpower';
- for(const s of b.parts.filter(noNeutral).sort((m,n)=>(n.id===benchId)-(m.id===benchId)).slice(0,3))btn(s.id+(['switch','disconnect'].includes(s.type)?s.on?' on':' off':s.on?' ↓':' ↑'),()=>operate(()=>{const q=partOf(b,s.id);q.on=!q.on}),strip,s.on&&['switch','disconnect'].includes(s.type)?'on':'').dataset.switch=s.id;
+ for(const s of b.parts.filter(isOperated).sort((m,n)=>(n.id===benchId)-(m.id===benchId)).slice(0,3))btn(s.id+(isPhotocell(s)?s.on?' dark':' daylight':isSingle(s)||s.type==='disconnect'?s.on?' on':' off':s.on?' ↓':' ↑'),()=>operate(()=>{const q=partOf(b,s.id);q.on=!q.on}),strip,s.on&&(isSingle(s)||s.type==='disconnect')?'on':'').dataset.switch=s.id;
  for(const l of b.parts.filter(isLoad).sort((m,n)=>(n.id===benchId)-(m.id===benchId)).slice(0,4))el('span',(state.loads[l.id]?'☀ ':'○ ')+l.id+(state.sounding[l.id]?' sounding':isAlarm(l)?state.loads[l.id]?' on':' off':state.loads[l.id]?' lit':' dark'),strip,'lamp'+(state.loads[l.id]?' lit':''))
 }
 function dialArt(s){return `<svg id="dial" viewBox="-60 -60 120 120" role="img" aria-label="Twist ${s.tight?'counter-clockwise to remove':'clockwise to tighten'}"><circle r="52" class="track"/><circle id="dialring" r="52" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90)${s.tight?' scale(1,-1)':''}"/><g id="dialcap"><path d="M-40 -8Q-30 -14 -24 -24A34 34 0 0 1 24 -24Q30 -14 40 -8V8Q30 14 24 24A34 34 0 0 1 -24 24Q-30 14 -40 8Z" fill="${capInk[s.cap]}" stroke="#1a1f20" stroke-width="2"/><circle r="19" fill="#0002"/>${[0,45,90,135,180,225,270,315].map(a=>`<path d="M0 -27V-21" transform="rotate(${a})" stroke="#0005" stroke-width="4"/>`).join('')}</g><g ${s.tight?'transform="scale(-1,1)"':''} fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"><path d="M-9 -9A13 13 0 1 1 0 13"/><path d="M6 7L-1 13L6 19"/></g></svg>`}

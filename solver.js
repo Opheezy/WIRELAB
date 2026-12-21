@@ -41,12 +41,13 @@ function powerUnits(b,no=stop){
   const ids=controlIds(b,b.requirements[p.id]);if(!ids){no(isSwitchedOutlet(p)?'Choose which switch works '+p.id+'.':'Choose a control for '+p.id+'.');continue}
   if(!ids.length&&isSwitchedOutlet(p)){no(p.id+' is a '+KIND[p.type]+', so it needs a switch. Put it in a switch group, or swap it for a full hot outlet to keep it all on.');continue}
   if(!ids.length){units.push({loads:[p.id],entry:p.id});continue}
-  if(ids.length<2&&partOf(b,ids[0]).type!=='switch'){no('Use two 3-way switches to control a load from two places.');continue}
+  if(ids.length<2&&!isSingle(partOf(b,ids[0]))){no('Use two 3-way switches to control a load from two places.');continue}
+  if(partOf(b,ids[0]).type==='dimmer'&&p.type!=='light'){no(ids[0]+' is a dimmer, and a dimmer is for lights only. Take '+p.id+' out of its group, or swap '+ids[0]+' for a single-pole switch.');continue}
   const k=[...ids].sort().join('+');if(groups.has(k)){groups.get(k).loads.push(p.id);continue}
   for(const id of ids){if(used.has(id))no(id+' is used by two different groups. Give each group its own switches.');used.add(id)}
   const unit={loads:[p.id],ids};groups.set(k,unit);units.push(unit)
  }
- for(const s of b.parts.filter(noNeutral))if(!used.has(s.id)&&!(held&&!b.parts.some(q=>b.cutoffs?.[q.id]===s.id)&&![...held].some(k=>k.split(/,|14/).includes(s.id))))units.push({loads:[],entry:s.id});
+ for(const s of b.parts.filter(isOperated))if(!used.has(s.id)&&!(held&&!b.parts.some(q=>b.cutoffs?.[q.id]===s.id)&&![...held].some(k=>k.split(/,|14/).includes(s.id))))units.push({loads:[],entry:s.id});
  for(const u of units){const picks=new Set(u.loads.map(id=>b.circuits?.[id]).filter(Boolean));
   if(picks.size>1)no(u.loads.join(', ')+' share a switch, so they need the same circuit.');
   u.want=[...picks][0];u.parts=[...u.loads,...(u.ids||[]),...(u.loads.length?[]:[u.entry])].map(id=>partOf(b,id));u.va=u.loads.reduce((n,id)=>n+loadVA(b,partOf(b,id)),0)}
@@ -150,7 +151,7 @@ function planOptions(b,units){
 function buildPlan(original,{trees}){
  const b=clone(original),joins=new Map(),at=id=>partOf(b,id),src=b.parts.find(p=>p.type==='panel');
  // Where a wire lands. Inside a pass-through box it joins the other wires of its net.
- const hot=(p,circuit)=>({panel:HOTS[CIRCUITS.indexOf(circuit)],light:'L',socket:'L',fullsw:'L',halfhot:'L',gfci:'L',smoke:'L',switch:'A',switch3:'C',switch4:'A1',disconnect:'A'})[p.type],white=p=>noNeutral(p)?'':'N';
+ const hot=(p,circuit)=>({panel:HOTS[CIRCUITS.indexOf(circuit)],light:'L',socket:'L',fullsw:'L',halfhot:'L',gfci:'L',smoke:'L',switch:'A',dimmer:'A',photocell:'A',switch3:'C',switch4:'A1',disconnect:'A'})[p.type],white=p=>noNeutral(p)?'':'N';
  function run(u,v,kind,wires){
   if(b.exercise==='junction-box'&&at(u).type==='jbox')return run(v,u,kind,Object.fromEntries(Object.entries(wires).map(([c,[x,y,net]])=>[c,[y,x,net]])));
   const r=cable(b,u,v,[],CABLES[kind]);wires={White:[white(at(u)),white(at(v)),'neutral'],Green:['G','G','ground'],...wires};
@@ -160,7 +161,7 @@ function buildPlan(original,{trees}){
  for(const t of trees.filter(t=>t.circuit))walk(t,(u,v)=>{const from=at(u),out=t.zone===u&&from.type,linked=isAlarm(from)&&isAlarm(at(v));
   run(u,v,linked?'14/3':'14/2',{...(linked?{Red:['I','I','signal']}:{}),Black:[out==='gfci'?'LH':out?'B':hot(from,t.circuit),hot(at(v),t.circuit),'feed'],...(out==='gfci'?{White:['LN',white(at(v)),'neutral']}:{})})});
  for(const t of trees.filter(t=>t.unit)){
-  const {path}=t,net='switched '+path.at(-1),give=p=>isSwitch(p)?(p.type==='switch'?'B':'C'):p.type==='halfhot'?'S':'L';
+  const {path}=t,net='switched '+path.at(-1),give=p=>isSwitch(p)?(isSingle(p)?'B':'C'):p.type==='halfhot'?'S':'L';
   if(t.loop)run(path[0],t.loop,'14/3',{Black:['A','','feed'],Red:['B','',net]});
   for(let i=1;i<path.length;i++){const away=i===1?['T1','T2']:['B1','B2'],into=i===path.length-1?['T1','T2']:['A1','A2'];run(path[i-1],path[i],'14/3',{Black:[away[0],into[0]],Red:[away[1],into[1]]})}
   walk(t,(u,v)=>run(u,v,'14/2',{Black:[give(at(u)),give(at(v)),net]}))

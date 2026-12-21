@@ -28,7 +28,7 @@ function swapDevice(b,id,type){
  // The switched hot follows the job: all of a full switch outlet, or the top half of a half-hot.
  if(was==='fullsw'&&type==='halfhot')move('L','S');if(was==='halfhot'&&type==='fullsw'){move('L','');move('S','L')}
  p.type=type;if(type==='socket'||(type==='gfci'&&!b.requirements[id]))b.requirements[id]='always';else if(isSwitchedOutlet(p)&&b.requirements[id]==='always')delete b.requirements[id];
- p.on=type==='gfci';if(type==='gfci')delete b.gfci?.[id];
+ p.on=type==='gfci';if(type!=='dimmer')delete p.level;if(type==='gfci')delete b.gfci?.[id];
  for(const e of partEnds(b,id))if(e.c[e.k]&&!terminalsOf(p).includes(e.c[e.k]))e.c[e.k]='';tidyBoxes(b)
 }
 function chooseCap(b,boxId,id,cap){
