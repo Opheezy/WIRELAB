@@ -132,14 +132,15 @@ function validate(b){
 const loadVA=(b,p)=>rulesOf(b)[{light:'lightVA',smoke:'smokeVA'}[p.type]||'socketVA'];
 // Smoke alarms may share either kind of circuit.
 const mixedKinds=list=>new Set(list.filter(p=>!isAlarm(p)).map(p=>p.type==='light')).size>1;
-const circuitVA=b=>{const r=rulesOf(b);return r.amps*r.volts*r.percent/100};
+const circuitVA=b=>{const r=rulesOf(b);return r.auto?Infinity:r.amps*r.volts*r.percent/100};
+const breakerTooBig=b=>{const r=rulesOf(b);return !r.auto&&r.amps>15};
 // Space used in a box, in cubic inches: 2 for each insulated 14 AWG wire, for up to four grounds together
 // (and a quarter of that for each extra one), and twice for a switch or receptacle.
 const boxSpace=(p,wires,grounds)=>2*(wires+(grounds?1+Math.max(0,grounds-4)/4:0)+(isSwitch(p)||isOutlet(p)?2:0));
 const boxLimit=(b,p)=>['panel','splice','disconnect'].includes(p.type)?Infinity:rulesOf(b)[['light','jbox','smoke'].includes(p.type)?'octagonBox':'gangBox'];
 function checkRules(b,circuits=validate(b).circuits){
  const r=rulesOf(b),out=[],most=circuitVA(b);
- if(r.amps>15)out.push('14/2 and 14/3 Romex need a breaker of 15 A or less');
+ if(breakerTooBig(b))out.push('14/2 and 14/3 Romex need a breaker of 15 A or less');
  for(const c of CIRCUITS){const on=b.parts.filter(p=>circuits[p.id]===c),va=on.reduce((n,p)=>n+loadVA(b,p),0);
   if(va>most)out.push(c+' · '+va+' VA is over the '+most+' VA limit');
   if(r.outlets&&on.length>r.outlets)out.push(c+' · '+on.length+' loads, limit '+r.outlets);

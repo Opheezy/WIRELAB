@@ -95,7 +95,7 @@ function diagnose(b,read=readWall(b)){
  if(panels.length===1&&!joints.length&&b.parts.some(isLoad)){
   const c=clone(b),bad=new Set(out.flatMap(p=>p.code==='missing'?p.parts:['mix','conflict'].includes(p.code)?groups.filter(g=>g.ids.some(id=>p.parts.includes(id))).flatMap(g=>g.loads):[]));
   for(const id of bad){c.requirements[id]='always';if(isSwitchedOutlet(partOf(c,id)))partOf(c,id).type='socket'}
-  const found=[],no=m=>found.push(m);if(rulesOf(b).amps>15)no('14/2 and 14/3 Romex need a breaker of 15 A or less. Change it in Circuits and rules.');
+  const found=[],no=m=>found.push(m);if(breakerTooBig(b))no('14/2 and 14/3 Romex need a breaker of 15 A or less. Change it in Circuits and rules.');
   try{const units=powerUnits(c,no),shares=shareSupplies(c,units,no);if(!found.length)assignCircuits(c,shares)}catch(e){no(e.message)}
   for(const m of new Set(found)){const gfci=/needs GFCI protection\. Place a GFCI/.test(m);add1(gfci?'gfci':'supply',[],m,'','')}}
  return out

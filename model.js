@@ -18,7 +18,8 @@ const HOTS=['L','L2','L3'],CIRCUITS=['C1','C2','C3'];
 const hotsOf=p=>HOTS.slice(0,p.circuits||1);
 const postsOf=p=>p.type==='panel'?[...hotsOf(p),'N','G']:TYPES[p.type];
 // Practice assumptions for planning a board. An instructor can change every one of them. 0 outlets means no limit.
-const RULES={amps:15,volts:120,percent:80,lightVA:100,socketVA:180,smokeVA:10,outlets:0,gangBox:18,octagonBox:21.5,separate:false};
+// `auto` is lab power: the panel feeds a project of any size, and the breaker numbers are only used with it off.
+const RULES={auto:true,amps:15,volts:120,percent:80,lightVA:100,socketVA:180,smokeVA:10,outlets:0,gangBox:18,octagonBox:21.5,separate:false};
 const rulesOf=b=>({...RULES,...b.rules});
 const isSwitch=p=>['switch','switch3','switch4'].includes(p?.type);
 const isLoad=p=>['light','socket','fullsw','halfhot','gfci','smoke'].includes(p?.type);

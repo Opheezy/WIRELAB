@@ -91,6 +91,8 @@ The solver plans a board the way an electrician would. It brings power from the 
 
 It decides in this order: electrical correctness, switch behavior, fewest home runs, shortest cable, then fewest bends and crossings. Box space is respected throughout. The best few plans are laid on the wall and compared, and the winner is tested in every switch position. A plan that fails is rejected.
 
+**Panel power** is automatic: the panel feeds a project of any size, and the solver uses one feed unless a rule asks for more. This is for practice boards only. Real circuits have limits, so switch it to breaker limits to plan with them.
+
 **Circuits and rules**, inside Circuit solver, holds every assumption: breaker size, voltage, loading, VA per light, receptacle and smoke alarm, loads per circuit, box sizes, and whether lights and receptacles may share a circuit. Each load can be given a circuit or a dedicated one. The defaults are practice values. A solution lists the assumptions it used.
 
 A panel can have up to three branch circuits. Open the panel to change the number by hand. Test fails a board that joins two circuits, borrows a neutral from another circuit, or puts a load on the wrong one. All circuits share one main control and trip together.

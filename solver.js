@@ -23,7 +23,7 @@ const stop=m=>{throw Error(m)};
 function planWall(original,was){
  const b=clone(original),panels=b.parts.filter(p=>p.type==='panel');if(panels.length!==1)throw Error('Place exactly one breaker panel.');
  if(b.parts.some(p=>p.type==='splice'))throw Error('Automatic routing supports boards without custom splices.');
- if(rulesOf(b).amps>15)throw Error('14/2 and 14/3 Romex need a breaker of 15 A or less. Change it in Circuits and rules.');
+ if(breakerTooBig(b))throw Error('14/2 and 14/3 Romex need a breaker of 15 A or less. Change it in Circuits and rules.');
  b.routes=[];b.power=b.tripped=b.breakerOpen=false;for(const p of b.parts){if(p.splices)p.splices=[];if(p.type==='jbox')p.open=false;if(['gfci','disconnect'].includes(p.type))p.on=true;if(isAlarm(p))p.on=false}
  const units=powerUnits(b);const shared=shareSupplies(b,units);for(const c of shared)if(held&&!c.want){const on=new Set(c.loads.map(id=>was[id]).filter(Boolean));if(on.size===1)c.want=[...on][0]}assignCircuits(b,shared);for(const c of shared)for(const u of c.members)u.circuit=c.circuit;
  const most=Math.max(panels[0].circuits||1,...units.map(u=>CIRCUITS.indexOf(u.circuit)+1));if(most>1)panels[0].circuits=most;

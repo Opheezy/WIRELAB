@@ -34,7 +34,7 @@ function requirements(stay){
  const pick=(list,map,value)=>chips(list,p=>b[map]?.[p.id]===value,p=>p.id,(p,yes)=>{edit(()=>{b[map]={...b[map]};if(yes)delete b[map][p.id];else b[map][p.id]=value});again()});
  const guard=loads.filter(p=>p.type!=='gfci');if(guard.length){el('h3','Needs GFCI protection');pick(guard,'gfci',true);if(!b.parts.some(p=>p.type==='gfci'))el('p','There is no GFCI receptacle on the wall yet. The solver can suggest one.')}
  for(const d of b.parts.filter(p=>p.type==='disconnect')){el('h3',d.id+' shuts off');pick(loads,'cutoffs',d.id)}
- listRow('Circuits and rules',circuitVA(b)+' VA per circuit, box space and circuit choices',ICON.gear,circuitRules);
+ listRow('Circuits and rules',(rulesOf(b).auto?'Automatic lab power':circuitVA(b)+' VA per circuit')+', box space and circuit choices',ICON.gear,circuitRules);
  el('p',b.routes.length?'The solver keeps the cables you have and shows every change before anything moves.':'The solver uses 14/2 and 14/3 Romex. It brings power from the panel once per circuit, then shares it between boxes that have constant hot and neutral.');
  btn('Generate solution',generate,body,'gold');
  btn('Optimize for shop',optimizeShop);
