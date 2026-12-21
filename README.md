@@ -129,7 +129,7 @@ Some shops grade the runs as well as the circuit. In Carl's shop:
 - Cables never cross or lie on top of each other. Bends are fine.
 - Each knockout takes one cable.
 
-**Test** lists any runs that break these rules (not graded). **Optimize for shop**, in Test and in Circuit solver, plans the same circuit again with these rules. It keeps every connection, keeps each circuit's neutral beside its own hot, and checks box fill before it passes a cable through a box. It shows the new layout, with new, removed and rerouted cable and wire caps, before anything changes. Apply it as one change, follow it step by step, or cancel.
+**Test** lists any runs that break these rules (not graded). **Optimize for shop**, in Test and in Circuit solver, plans the same circuit again with these rules. It keeps every connection, keeps each circuit's neutral beside its own hot, checks box fill before it passes a cable through a box, and looks for a layout with no wire left unused. In a cable that carries both, black is constant hot and red is switched. It shows the new layout, with new, removed and rerouted cable and wire caps, before anything changes. Apply it as one change, follow it step by step, or cancel.
 
 When a rule cannot be kept, the plan numbers each spot on the picture, says why (most often a box too full for one more cable in and out), and suggests a fix: land in a nearby box, move a box, add a junction box, or set deeper boxes in Circuits and rules. If no layout breaks fewer rules than the wall already does, the wall is left as it is and only the explanations are shown. A very full wall can take several seconds to plan.
 

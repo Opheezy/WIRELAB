@@ -138,7 +138,7 @@ function showShop(r){
  if(shop.same&&left.length)el('p','Every plan tried broke more rules than your runs do now, so your wall stays as it is. Here is what stops it, and what would fix it.');
  const pic=el('div','',body,'planpic');pic.innerHTML=shopPicture(r);
  if(!shop.same){const key=el('div','',body,'plankey');for(const [c,t,n] of [['new','New cable',p.added.length],['gone','Removed',p.removed.length],['land','Rerouted',p.rerouted.length]])if(n)el('span',t,key,c);if(left.length)el('span','Rule broken',key,'gone');el('span','Stays',key,'stay')
-  el('p',some(w.routes.length,'cable')+' (was '+inWords(r.old.routes.length)+'), '+some(caps(w),'wire cap')+' (was '+inWords(caps(r.old))+') in '+some(capped,'box','boxes')+'.')}
+  const was=n=>r.old.routes.length?' (was '+inWords(n)+')':'';el('p',some(w.routes.length,'cable')+was(r.old.routes.length)+', '+some(caps(w),'wire cap')+was(caps(r.old))+' in '+some(capped,'box','boxes')+'.')}
  left.slice(0,8).forEach((x,i)=>{const card=el('div','',body,'card problem');el('strong',(i+1)+'. '+x.text,card);el('p',x.fix,card)});
  if(left.length>8)el('p','And '+(left.length-8)+' more of the same kind.');
  if(left.some(x=>/box fill/.test(x.fix))){const s=rulesOf(w);el('p','Box fill counts '+s.gangBox+' cubic inch device boxes and '+s.octagonBox+' cubic inch octagon boxes. If Carl\'s boxes are deeper, set their size and try again.');listRow('Circuits and rules','Box sizes and circuit choices',ICON.gear,circuitRules)}

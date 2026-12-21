@@ -74,3 +74,12 @@ test('A whole range of walls still works in every switch position after planning
  for(const x of r)assert.ok(x.pass&&x.ok&&x.left<=x.was,JSON.stringify(x));
  assert.ok(r.filter(x=>!x.left).length>=12,'most walls keep every rule: '+r.map(x=>x.left))
 });
+
+test('A big shop board is planned with no wire left unused, whether it starts bare or wired with spares',()=>{
+ const r=JSON.parse(run(`JSON.stringify((()=>{const out=[];for(const x of [390,330]){const b=board('Spares',false);b.width=b.height=1500;
+  for(const [id,type,px,py] of [["D1","disconnect",140,480],["P1","panel",60,60],["L1","light",390,490],["L2","light",660,490],["L3","light",960,490],["GF1","gfci",140,720],["R1","socket",330,720],["R2","halfhot",500,720],["R3","socket",660,720],["R4","halfhot",810,720],["R5","socket",960,720],["R6","halfhot",1110,720],["SA1","smoke",330,910],["SA2","smoke",500,910],["SA3","smoke",810,910],["SA4","smoke",960,910],["S1","switch3",330,1140],["L4","light",500,1140],["S2","switch4",660,1140],["L5","light",810,1130],["S3","switch3",970,1130]]){const p=add(b,type,px,py);p.id=id;if(id==='L1')p.x=x}
+  const g='S1+S2+S3';b.requirements=Object.fromEntries(b.parts.filter(isLoad).map(p=>[p.id,p.type==='light'||p.type==='halfhot'?g:'always']));
+  b.gfci=Object.fromEntries(b.parts.filter(p=>isLoad(p)&&!isAlarm(p)&&p.type!=='gfci').map(p=>[p.id,true]));b.cutoffs=Object.fromEntries(b.parts.filter(isLoad).map(p=>[p.id,'D1']));
+  const s=shopPlan(b,60000),w=s.w;out.push({pass:s.pass,left:s.problems.map(q=>q.text),spares:wallSpares(w),cables:w.routes.length,twins:w.routes.length-new Set(w.routes.map(q=>[q.a,q.z].sort().join())).size})}return out})())`));
+ for(const x of r){assert.ok(x.pass);assert.deepEqual(x.left,[]);assert.equal(x.spares,0);assert.equal(x.twins,0,'no two cables between the same boxes');assert.ok(x.cables<=23,'no more cables than the board built by hand')}
+});

@@ -73,18 +73,25 @@ function netsOf(w,circuits=validate(w).circuits){
 }
 // --- Choosing which boxes each net passes through.
 // A full box fails the test, so it is worse than breaking a shop rule.
-const SHOP={newCable:150,share:.15,pass:45,twin:300,alone:300,broken:1e6,full:1e8};
+const SHOP={shake:300,newCable:150,share:.15,pass:45,twin:600,spare:900,beside:60,broken:1e6,full:1e8};
 const isTraveler=n=>n.kind==='hot'&&n.terms.every(t=>TRAVELERS.includes(t[1]));
+// Constant hot comes from a breaker, a GFCI's load side or a disconnect. It takes black, and a switched wire beside it takes red.
+const isConstant=(w,n)=>n.kind==='hot'&&n.terms.some(([id,t])=>{const k=partOf(w,id).type;return k==='panel'||(k==='gfci'&&['L','LH'].includes(t))||(k==='disconnect'&&['A','B'].includes(t))});
 // What a cable carries. White is the neutral, or a traveler when the cable has no neutral. So 14/2 can carry a pair of
 // travelers, and 14/3 can carry two travelers and a hot.
 function shopFits(list){const white=list.filter(n=>n.kind==='neutral').length,hot=list.length-white;return white<2&&(hot<3||(hot===3&&!white&&list.some(isTraveler)))}
 const shopKind=list=>list.length>2||(list.length===2&&!list.some(n=>n.kind==='neutral'||isTraveler(n)))?'14/3':'14/2';
+// Wires a cable would leave unused. Every one has to be capped off at both ends, so a good plan has none.
+const shopSpares=list=>(shopKind(list)==='14/3'?3:2)-list.length;
+const isSpare=(w,r,c)=>['a','z'].some(k=>!c[k]||splicesOf(partOf(w,r[k])).some(s=>s.id===c[k]&&s.spare)),wallSpares=w=>w.routes.reduce((n,r)=>n+r.cores.filter(c=>isSpare(w,r,c)).length,0);
+// Shuffles the same way every time, so the same wall always gets the same plan.
+const shuffler=seed=>list=>{const o=[...list];for(let i=o.length-1;i>0;i--){seed=(seed*1103515245+12345)%2147483648;const j=Math.floor(seed/2147483648*(i+1));[o[i],o[j]]=[o[j],o[i]]}return o};
 // One layout: each net is grown as the cheapest tree through the boxes, then nets and whole cables are lifted out and
 // grown again for as long as that makes the wall cheaper.
 function shopTopology(w,nets,banned=new Set(),until=Infinity){
  const boxes=shopBoxes(w),ids=boxes.map(p=>p.id),at=id=>partOf(w,id),src=ids.find(id=>at(id).type==='panel'),part=new Map(boxes.map(p=>[p.id,p]));
- const ek=(u,v)=>u<v?u+'|'+v:v+'|'+u,len=new Map(),way=new Map();
- for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){const u=ids[i],v=ids[j],k=ek(u,v);len.set(k,apart(at(u),at(v)));way.set(k,inTheWay(w,at(u),at(v)).length)}
+ const ek=(u,v)=>u<v?u+'|'+v:v+'|'+u,len=new Map(),way=new Map(),beside=new Map();
+ for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){const u=ids[i],v=ids[j],k=ek(u,v);len.set(k,apart(at(u),at(v)));const block=inTheWay(w,at(u),at(v),14,true).length;way.set(k,block);beside.set(k,inTheWay(w,at(u),at(v)).length-block)}
  // The stretches a person would lay: between neighbors with nothing in the way, shortest first, none crossing another.
  const flat=new Set(),lines=[],cut=([a,z],[c,d])=>{if([c,d].some(q=>q===a||q===z))return false;const s=(p,q,r)=>Math.sign((q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x));return s(a,z,c)*s(a,z,d)<0&&s(c,d,a)*s(c,d,z)<0};
  const feedKey=w.feed&&ids.includes(w.feed)?ek(src,w.feed):'';
@@ -101,11 +108,11 @@ function shopTopology(w,nets,banned=new Set(),until=Infinity){
  const slot=(k,net)=>(edges.get(k)||[]).find(c=>c.nets.every(m=>same(m,net))&&shopFits([...c.nets,net]));
  const bad=(k,net)=>SHOP.broken*(way.get(k)+(banned.has(k)||!flat.has(k)?1:0)+(astray(k,net)?3:0));
  function step(u,v,net){
-  const k=ek(u,v),s=slot(k,net),base=len.get(k);let cost=base*(s?SHOP.share:1)+bad(k,net)+(k===lifted?SHOP.full:0);
+  const k=ek(u,v),s=slot(k,net),base=len.get(k);let cost=base*(s?SHOP.share:1)+(s?0:SHOP.beside*beside.get(k))+SHOP.spare*(shopSpares([...(s?.nets||[]),net])-(s?shopSpares(s.nets):0))+bad(k,net)+(k===lifted?SHOP.full:0);
   if(!s)cost+=SHOP.newCable+(edges.get(k)?.length?SHOP.twin:0);
   const more=s?wires([...s.nets,net])-wires(s.nets):2;
   for(const id of [u,v]){if(!s&&count.get(id)>=holes.get(id))cost+=SHOP.broken;if(more&&!roomy(id,more,s?0:1,net))cost+=SHOP.full}
-  return cost}
+  return Math.max(1,cost)}
  // Passing through can bring two new cables into the box, so there must be room for both.
  const through=(id,net)=>net.parts.includes(id)?0:id===src?SHOP.broken:SHOP.pass+(roomy(id,4,2,net)?0:SHOP.full);
  const tally=(k,wire,cable)=>{for(const id of k.split('|')){fill.set(id,fill.get(id)+wire);count.set(id,count.get(id)+cable)}};
@@ -127,8 +134,8 @@ function shopTopology(w,nets,banned=new Set(),until=Infinity){
  // What the whole layout costs, and which nets had to break a rule.
  function total(){
   let sum=0;const inside=new Map();
-  for(const [k,list] of edges)list.forEach((c,i)=>{sum+=SHOP.newCable+len.get(k)*(1+SHOP.share*(c.nets.length-1))+(i?SHOP.twin:0)+Math.max(...c.nets.map(n=>bad(k,n)));
-   if(c.nets.every(n=>n.kind==='neutral'))sum+=SHOP.alone;for(const n of c.nets)for(const id of k.split('|'))if(!n.parts.includes(id))inside.set(n.id+id,id)});
+  for(const [k,list] of edges)list.forEach((c,i)=>{sum+=SHOP.newCable+SHOP.beside*beside.get(k)+SHOP.spare*shopSpares(c.nets)+len.get(k)*(1+SHOP.share*(c.nets.length-1))+(i?SHOP.twin:0)+Math.max(...c.nets.map(n=>bad(k,n)));
+   for(const n of c.nets)for(const id of k.split('|'))if(!n.parts.includes(id))inside.set(n.id+id,id)});
   for(const id of inside.values())sum+=id===src?SHOP.broken:SHOP.pass;
   for(const id of ids){sum+=SHOP.broken*Math.max(0,count.get(id)-holes.get(id));if(count.get(id)&&boxSpace(part.get(id),fill.get(id),count.get(id))>limit.get(id)+1e-9)sum+=SHOP.full}
   return sum}
@@ -140,6 +147,8 @@ function shopTopology(w,nets,banned=new Set(),until=Infinity){
   for(const net of nets)if(attempt([net]))again=true;
   for(const [k,list] of [...edges])for(const c of list){if(performance.now()>until)break;if(!edges.get(k)?.includes(c))continue;if(attempt(c.nets,k)||(c.nets.length>1&&attempt([...c.nets].reverse(),k)))again=true}
   for(const x of nets)for(const y of nets){if(x===y||performance.now()>until)continue;if(x.parts.some(id=>y.parts.includes(id))&&attempt([x,y]))again=true}}
+ // Small swaps can settle on a poor layout. Lifting a few nets at random and growing them again gets past it.
+ const pick=shuffler(7);for(let n=0;n<SHOP.shake&&nets.length>3&&performance.now()<until;n++)attempt(pick(nets).slice(0,3+n%3));
  edges.forced=new Set([...edges].flatMap(([k,list])=>list.flatMap(c=>c.nets.filter(n=>bad(k,n)>0||k.split('|').some(id=>count.get(id)>holes.get(id))).map(n=>n.id))));edges.cost=now;return edges
 }
 
@@ -178,7 +187,7 @@ function shopBuild(design,nets,edges){
  w.routes=[];for(const p of w.parts){delete p.splices;if(p.type==='jbox')p.open=false}
  for(const list of edges.values())for(const s of list){
   // White is the neutral. With no neutral in the cable, white takes a traveler when there is more than one wire to carry.
-  const kind=shopKind(s.nets),rank=n=>n.kind==='signal'?2:isTraveler(n)?1:0,hots=s.nets.filter(n=>n.kind!=='neutral').sort((x,y)=>rank(x)-rank(y)||(x.id<y.id?-1:1)),r=cable(w,s.a,s.z,[],CABLES[kind]);
+  const kind=shopKind(s.nets),rank=n=>n.kind==='signal'?3:isTraveler(n)?2:isConstant(w,n)?0:1,hots=s.nets.filter(n=>n.kind!=='neutral').sort((x,y)=>rank(x)-rank(y)||(x.id<y.id?-1:1)),r=cable(w,s.a,s.z,[],CABLES[kind]);
   let white=s.nets.find(n=>n.kind==='neutral');if(!white&&hots.length>1){const i=hots.findLastIndex(isTraveler);if(i>=0)[white]=hots.splice(i,1)}
   const of={Black:hots[0]?.id??null,Red:hots[1]?.id??null,White:white?.id??null};
   for(const c of r.cores)for(const k of ['a','z'])add(r[k],c.color==='Green'?'ground':of[c.color]??'spare',{c,k})}
@@ -195,29 +204,33 @@ function shopBuild(design,nets,edges){
 
 // --- The whole job: keep the wiring's connections, and find runs that follow the shop rules.
 // Returns the new wall, whether it follows every rule, and what is still wrong with suggestions.
+// How much work a wall is: its cables, and the wires in them that go to waste.
+const shopSize=w=>w.routes.length+2*wallSpares(w);
 function shopPlan(b,budget=6000){
  if(b.parts.some(p=>p.type==='splice'))throw Error('Optimize for shop works on walls without loose splice connectors.');
  const start=performance.now(),now=validate(b),design=now.pass?clone(b):solve(b);let r=shopTry(design,start,budget);
  // Wiring that already works is kept, unless starting over breaks fewer rules or needs fewer cables.
- if(now.pass&&performance.now()-start<budget*.7)try{const x=shopTry(solve(b),performance.now(),budget*.4),bad=q=>[q.test.errors.length+q.test.limits.length+checkRules(q.w,q.test.circuits).length?1:0,q.broken,q.w.routes.length],m=bad(r),n=bad(x),i=m.findIndex((v,i)=>v!==n[i]);if(i>=0&&n[i]<m[i])r=x}catch{}
+ if(now.pass&&performance.now()-start<budget*.7)try{const x=shopTry(solve(b),performance.now(),budget*.4),bad=q=>[q.test.errors.length+q.test.limits.length+checkRules(q.w,q.test.circuits).length?1:0,q.broken,shopSize(q.w)],m=bad(r),n=bad(x),i=m.findIndex((v,i)=>v!==n[i]);if(i>=0&&n[i]<m[i])r=x}catch{}
  const {w,test}=r;Object.assign(w,{id:b.id,name:b.name,power:false,tripped:false,breakerOpen:false});
  const pass=test.pass&&!checkRules(w,test.circuits).length,problems=shopCheck(w).map(x=>({...x,...shopAdvice(w,x)}));
  // A plan that breaks more shop rules than the runs already on the wall is no help: say so and keep the wall as it is.
  const mine=now.pass?shopCheck(b):null;
  // The same goes for a wall that keeps every rule already, unless the plan saves cable runs.
- if(mine&&(!pass||(mine.length<=problems.length&&(problems.length||b.routes.length<=w.routes.length))))return {w:clone(b),test:now,problems:mine.map(x=>({...x,...shopAdvice(b,x)})),pass:true,same:true};
+ if(mine&&(!pass||(mine.length<=problems.length&&(problems.length||shopSize(b)<=shopSize(w)))))return {w:clone(b),test:now,problems:mine.map(x=>({...x,...shopAdvice(b,x)})),pass:true,same:true};
  return {w,test,problems,pass}
 }function shopTry(design,start,budget){
  const nets=netsOf(design,validate(design).circuits);
- let best=null,order=nets;const banned=new Set();
+ let best=null,order=nets,mix=false;const banned=new Set(),shuffle=shuffler(5);
  for(let round=0;round<10;round++){
   // Growing the nets in another order can end in a different layout, so a few are tried and the cheapest is laid.
-  const turns=[order,[...order].reverse(),[...order].sort((x,y)=>(y.kind==='neutral')-(x.kind==='neutral')),[...order].sort((x,y)=>isTraveler(y)-isTraveler(x))];let edges=null;
+  const turns=mix?[1,2,3,4].map(()=>shuffle(nets)):[order,[...order].reverse(),[...order].sort((x,y)=>(y.kind==='neutral')-(x.kind==='neutral')),[...order].sort((x,y)=>isTraveler(y)-isTraveler(x))];let edges=null;
   for(const t of turns){if(edges&&performance.now()>start+budget*.6)break;const e=shopTopology(design,t,banned,start+budget*.7);if(!edges||e.cost<edges.cost-1)edges=e}
   let w;try{w=shopBuild(design,nets,edges)}catch(e){if(!best)throw e;break}
   let t1=performance.now();pickHoles(w);const broken=shopLay(w,14,start+budget);if(globalThis.SHOPLOG)console.log('round',round,'lay',Math.round(performance.now()-t1),'broken',broken);const test=validate(w),bad=[...test.errors,...test.limits,...checkRules(w,test.circuits)];
-  const score=(bad.length?1e4:0)+broken*100+w.routes.length+[...cableRuns(w).values()].reduce((n,r)=>n+r.points.length,0)/1e3;if(!best||score<best.score)best={w,score,test,broken,round};
-  if(!broken&&!bad.length)break;if(performance.now()-start>budget||round-best.round>=3)break;
+  const score=(bad.length?1e4:0)+broken*100+shopSize(w)+[...cableRuns(w).values()].reduce((n,r)=>n+r.points.length,0)/1e3;if(!best||score<best.score)best={w,score,test,broken,round};
+  const clean=!broken&&!bad.length;if(clean&&!wallSpares(w))break;if(performance.now()-start>budget*(best.broken||best.test.errors.length?1:.5)||round-best.round>=3)break;
+  // A clean plan with a wire left over is planned again from other starting orders. The better plan is kept.
+  if(clean){mix=true;continue}
   // A stretch that could not be laid cleanly is left out next time, so the nets find another way.
   // Nets that had to break a rule are planned first next time, before others take the boxes they need.
   const late=order.filter(n=>edges.forced.has(n.id));if(late.length){order=[...late,...order.filter(n=>!edges.forced.has(n.id))]}
