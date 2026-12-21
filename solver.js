@@ -36,8 +36,8 @@ const homeRuns=b=>b.routes.filter(r=>[r.a,r.z].some(id=>partOf(b,id).type==='pan
 function powerUnits(b,no=stop){
  const units=[],groups=new Map(),used=new Set();
  for(const p of b.parts.filter(isLoad)){
-  const ids=controlIds(b,b.requirements[p.id]);if(!ids){no('Choose a control for '+p.id+'.');continue}
-  if(!ids.length&&p.type==='halfhot'){no(p.id+' is a half-switched receptacle. Put it in a switch group for its top half, or swap it for a duplex receptacle to keep it all on.');continue}
+  const ids=controlIds(b,b.requirements[p.id]);if(!ids){no(isSwitchedOutlet(p)?'Choose which switch works '+p.id+'.':'Choose a control for '+p.id+'.');continue}
+  if(!ids.length&&isSwitchedOutlet(p)){no(p.id+' is a '+KIND[p.type]+', so it needs a switch. Put it in a switch group, or swap it for a full hot outlet to keep it all on.');continue}
   if(!ids.length){units.push({loads:[p.id],entry:p.id});continue}
   if(ids.length<2&&partOf(b,ids[0]).type!=='switch'){no('Use two 3-way switches to control a load from two places.');continue}
   const k=[...ids].sort().join('+');if(groups.has(k)){groups.get(k).loads.push(p.id);continue}
@@ -148,7 +148,7 @@ function planOptions(b,units){
 function buildPlan(original,{trees}){
  const b=clone(original),joins=new Map(),at=id=>partOf(b,id),src=b.parts.find(p=>p.type==='panel');
  // Where a wire lands. Inside a pass-through box it joins the other wires of its net.
- const hot=(p,circuit)=>({panel:HOTS[CIRCUITS.indexOf(circuit)],light:'L',socket:'L',halfhot:'L',gfci:'L',smoke:'L',switch:'A',switch3:'C',switch4:'A1',disconnect:'A'})[p.type],white=p=>noNeutral(p)?'':'N';
+ const hot=(p,circuit)=>({panel:HOTS[CIRCUITS.indexOf(circuit)],light:'L',socket:'L',fullsw:'L',halfhot:'L',gfci:'L',smoke:'L',switch:'A',switch3:'C',switch4:'A1',disconnect:'A'})[p.type],white=p=>noNeutral(p)?'':'N';
  function run(u,v,kind,wires){
   if(b.exercise==='junction-box'&&at(u).type==='jbox')return run(v,u,kind,Object.fromEntries(Object.entries(wires).map(([c,[x,y,net]])=>[c,[y,x,net]])));
   const r=cable(b,u,v,[],CABLES[kind]);wires={White:[white(at(u)),white(at(v)),'neutral'],Green:['G','G','ground'],...wires};

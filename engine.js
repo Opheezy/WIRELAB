@@ -110,7 +110,7 @@ function validate(b){
  }
  if(!loads.length)errors.add('Place at least one load');
  const plan=switchStates(b,sw);if(plan.tooBig)limits.add('Testing supports up to eight switches in one group');
- for(const p of loads)if(!controlIds(b,b.requirements[p.id]))errors.add(p.id+' · specify its required behavior');
+ for(const p of loads)if(!controlIds(b,b.requirements[p.id]))errors.add(p.id+(isSwitchedOutlet(p)?' · choose which switch works it':' · specify its required behavior'));
  // Multi-location control has no fixed "on" position: every flip of any switch must change the light.
  const rest={},circuits={},wires=wiresOf(b);
  for(let i=0;i<plan.list.length;i++){const states={...ready,...plan.list[i]},r=evaluate(b,states,true,wires);

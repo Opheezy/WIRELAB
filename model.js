@@ -1,7 +1,7 @@
 const VERSION=2;
-const TYPES={panel:['L','N','G'],light:['L','N','G'],socket:['L','N','G'],halfhot:['S','L','N','G'],switch:['A','B','G'],switch3:['C','T1','T2','G'],switch4:['A1','A2','B1','B2','G'],splice:['J'],jbox:[],gfci:['L','N','LH','LN','G'],disconnect:['A','B','G'],smoke:['L','N','I','G']};
-const names={panel:'Breaker panel',light:'Light fixture',socket:'Duplex receptacle',halfhot:'Half-switched receptacle',switch:'Single-pole switch',switch3:'3-way switch',switch4:'4-way switch',splice:'Splice connector',jbox:'Junction box',gfci:'GFCI receptacle',disconnect:'Disconnect switch',smoke:'Smoke alarm'};
-const prefix={panel:'P',light:'L',socket:'R',halfhot:'R',switch:'S',switch3:'S',switch4:'S',splice:'J',jbox:'JB',gfci:'GF',disconnect:'D',smoke:'SA'};
+const TYPES={panel:['L','N','G'],light:['L','N','G'],socket:['L','N','G'],fullsw:['L','N','G'],halfhot:['S','L','N','G'],switch:['A','B','G'],switch3:['C','T1','T2','G'],switch4:['A1','A2','B1','B2','G'],splice:['J'],jbox:[],gfci:['L','N','LH','LN','G'],disconnect:['A','B','G'],smoke:['L','N','I','G']};
+const names={panel:'Breaker panel',light:'Light fixture',socket:'Outlet (full hot)',fullsw:'Outlet (full switch)',halfhot:'Half-switched receptacle',switch:'Single-pole switch',switch3:'3-way switch',switch4:'4-way switch',splice:'Splice connector',jbox:'Junction box',gfci:'GFCI receptacle',disconnect:'Disconnect switch',smoke:'Smoke alarm'};
+const prefix={panel:'P',light:'L',socket:'R',fullsw:'R',halfhot:'R',switch:'S',switch3:'S',switch4:'S',splice:'J',jbox:'JB',gfci:'GF',disconnect:'D',smoke:'SA'};
 // Cap capacities are practice values for this simulator, not manufacturer ratings.
 const CAPS={orange:{max:2},yellow:{max:3},red:{max:6}};
 // Romex is named by gauge and insulated wires. The ground is extra, as on the jacket.
@@ -21,8 +21,10 @@ const postsOf=p=>p.type==='panel'?[...hotsOf(p),'N','G']:TYPES[p.type];
 const RULES={amps:15,volts:120,percent:80,lightVA:100,socketVA:180,smokeVA:10,outlets:0,gangBox:18,octagonBox:21.5,separate:false};
 const rulesOf=b=>({...RULES,...b.rules});
 const isSwitch=p=>['switch','switch3','switch4'].includes(p?.type);
-const isLoad=p=>['light','socket','halfhot','gfci','smoke'].includes(p?.type);
-const isOutlet=p=>['socket','halfhot','gfci'].includes(p?.type);
+const isLoad=p=>['light','socket','fullsw','halfhot','gfci','smoke'].includes(p?.type);
+const isOutlet=p=>['socket','fullsw','halfhot','gfci'].includes(p?.type);
+// The type says how an outlet is fed. A `socket` is always hot. These two need a switch, for all of it or its top half.
+const isSwitchedOutlet=p=>['fullsw','halfhot'].includes(p?.type);
 // Smoke alarms always have power, so they are never put behind a switch, GFCI or disconnect on purpose.
 const isAlarm=p=>p?.type==='smoke';
 const canShutOff=p=>isLoad(p)&&!isAlarm(p);
@@ -54,7 +56,7 @@ function board(name='Training wall',sample=true){
  if(sample){add(b,'panel',100,255);for(let i=0;i<4;i++){add(b,'light',300+180*i,100);add(b,'socket',300+180*i,240)}for(let i=0;i<2;i++)add(b,'light',395+270*i,375);for(let i=0;i<3;i++)add(b,'switch',315+i*245,490)}
  return b
 }
-function add(b,type,x,y){let i=1;while(b.parts.some(p=>p.id===prefix[type]+i))i++;let p={id:prefix[type]+i,type,x,y,angle:0,on:['gfci','disconnect'].includes(type)};if(type==='jbox')Object.assign(p,{open:false,splices:[]});b.parts.push(p);if(isAlarm(p))b.requirements[p.id]='always';return p}
+function add(b,type,x,y){let i=1;while(b.parts.some(p=>p.id===prefix[type]+i))i++;let p={id:prefix[type]+i,type,x,y,angle:0,on:['gfci','disconnect'].includes(type)};if(type==='jbox')Object.assign(p,{open:false,splices:[]});b.parts.push(p);if(isAlarm(p)||['socket','gfci'].includes(type))b.requirements[p.id]='always';return p}
 const key=(id,t)=>id+'.'+t;
 const partOf=(b,id)=>b.parts.find(p=>p.id===id);
 function newCore(r,color){let i=1;while(r.cores.some(c=>c.id==='c'+i))i++;let c={id:'c'+i,color,a:'',z:''};r.cores.push(c);return c}

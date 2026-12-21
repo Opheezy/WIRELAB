@@ -48,6 +48,17 @@ A **disconnect switch** opens the hot to whatever is wired after it. White wires
 
 In **Circuit solver**, mark the loads that need GFCI protection and the loads each disconnect shuts off. The solver feeds them from the LOAD side of the nearest suitable GFCI or from the disconnect, and leaves everything else ahead of it. Test checks both.
 
+## Outlets
+
+The outlet you place tells the solver how to feed it. The parts bar calls them Full hot, Full switch, Half-hot and GFCI:
+
+- **Outlet (full hot)** is always powered. There is nothing to choose.
+- **Outlet (full switch)** has both halves on a switch.
+- **Half-hot** has its top half on a switch and its bottom half always hot.
+- **GFCI** is always powered unless you put it in a switch group.
+
+If the wall has one switch, or one complete 3-way or 4-way set, switched outlets use it. With more than one, the solver asks which switch, and nothing else. Change the type of an outlet from its sheet under **Device in this box**. Walls saved before these types existed are sorted when opened: an outlet on a switch becomes full switch, any other becomes full hot.
+
 ## Half-switched receptacles
 
 A half-switched (half-hot) receptacle has the tab broken off on its brass side, so it has three terminals besides ground: **Top · SW** for the switched hot, **Bottom · hot** for constant hot, and one **Neutral** shared by both halves. Put it in a switch group in Circuit solver, and its switches work the top half while the bottom half stays live. The solver feeds it with one 14/3 from the switch box when it can: black to the bottom, red to the top.
@@ -162,7 +173,7 @@ Run `node --test tests/circuit.test.cjs` for deterministic network and persisten
 ## Recommended next milestones
 
 1. Test on physical iPhones and Android devices with trade-school students. Refine dense cable selection and add terminal-probe continuity measurements.
-2. Add split receptacles and half-hot wiring, then expand solver templates and instructor assignments.
+2. Expand solver templates and instructor assignments.
 3. Add shared multi-gang boxes, switch loops fed from the light, and more wire sizes with instructor review.
 4. Add offline caching before expanding to blueprint import or AI-assisted explanations.
 

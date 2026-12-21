@@ -1,13 +1,14 @@
 // The circuit solver's screens: who works with whom, what is in the way, and a plan to look over before anything changes.
-let groupEdit=[],groupOpen=-1,adopted=[];
+let groupEdit=[],groupOpen=-1,adopted=[],paired=[];
 const groupName=g=>g.loads.length?andList(g.loads):'New group';
 // Loads that work together share one set of switches. The groups live in the board's requirements.
 function requirements(stay){
- if(!stay){groupOpen=-1;adopted=[];const c=clone(b);const notes=adoptWiring(c);if(notes.length){edit(()=>b.requirements=c.requirements);adopted=notes}groupEdit=controlGroups(b)}
+ if(!stay){groupOpen=-1;adopted=[];const c=clone(b);const notes=adoptWiring(c);paired=soleControl(c);if(notes.length||paired.length){edit(()=>b.requirements=c.requirements);adopted=notes}groupEdit=controlGroups(b)}
  const at=stay?[body.scrollTop,sheet.scrollTop]:[0,0];dialog('Circuit solver');
  const loads=b.parts.filter(canShutOff),sw=b.parts.filter(isSwitch),alarms=b.parts.filter(isAlarm),again=()=>requirements(true);
- el('p','Put the lights and switches that work together in one group. Then generate a solution.');
+ el('p','Put the lights, switched outlets and switches that work together in one group. Then generate a solution.');
  if(adopted.length)el('p','Filled in from your wiring: '+adopted.join('. ')+'.',body,'good');
+ if(paired.length)el('p',paired.join('. ')+'.',body,'good');
  const write=fn=>{edit(()=>{const always=new Set(loads.filter(p=>b.requirements[p.id]==='always').map(p=>p.id));fn(always);
   for(const p of loads){const g=groupEdit.find(g=>g.loads.includes(p.id));if(always.has(p.id))b.requirements[p.id]='always';else if(g?.ids.length)b.requirements[p.id]=g.ids.join('+');else delete b.requirements[p.id]}});again()};
  const chips=(list,on,label,tap)=>{const row=el('div','',body,'row chipset');for(const p of list){const yes=on(p),n=btn((yes?'✓ ':'')+label(p),()=>tap(p,yes),row,yes?'active':'');n.setAttribute('aria-pressed',yes)}return row};
@@ -19,15 +20,17 @@ function requirements(stay){
   if(g.ids.length&&g.loads.length&&!fitsJob(b,g.ids))el('p',g.ids.length===1?'A '+KIND[partOf(b,g.ids[0]).type]+' cannot work alone. The solver will show a fix.':'These switches do not fit together yet. The solver will show a fix.',card,'amber');
   if(groupOpen!==i)return;
   const inside=(title,list,on,label,tap)=>{el('small',title,card);const row=chips(list,on,label,tap);card.append(row)};
-  inside('Works these',loads,p=>g.loads.includes(p.id),p=>p.id,(p,yes)=>write(always=>{always.delete(p.id);for(const o of groupEdit)o.loads=o.loads.filter(id=>id!==p.id);if(!yes)g.loads=loads.filter(q=>q===p||g.loads.includes(q.id)).map(q=>q.id)}));
+  inside('Works these',loads.filter(p=>p.type!=='socket'),p=>g.loads.includes(p.id),p=>p.id,(p,yes)=>write(always=>{always.delete(p.id);for(const o of groupEdit)o.loads=o.loads.filter(id=>id!==p.id);if(!yes)g.loads=loads.filter(q=>q===p||g.loads.includes(q.id)).map(q=>q.id)}));
   if(sw.length)inside('From these switches',sw,p=>g.ids.includes(p.id),p=>p.id+' · '+KIND[p.type],(p,yes)=>write(()=>{g.ids=yes?g.ids.filter(id=>id!==p.id):sw.filter(q=>q===p||g.ids.includes(q.id)).map(q=>q.id)}));
   else el('p','There are no switches on the wall yet.',card);
   btn('Remove group',()=>write(()=>{groupEdit.splice(i,1);groupOpen=-1}),card)});
  btn('+ New switch group',()=>{groupEdit.push({ids:[],loads:[]});groupOpen=groupEdit.length-1;again()});
  el('h3','Always powered');
  if(alarms.length)el('p',alarms.map(p=>p.id).join(', ')+(alarms.length>1?': always powered, on one circuit, and linked with 14/3 so they sound together.':': always powered. Add more alarms and they are linked with 14/3.'));
- chips(loads,p=>b.requirements[p.id]==='always',p=>p.id,(p,yes)=>write(always=>{if(yes)return always.delete(p.id);always.add(p.id);for(const g of groupEdit)g.loads=g.loads.filter(id=>id!==p.id)}));
- const open=loads.filter(p=>!b.requirements[p.id]).map(p=>p.id);if(open.length)el('p',andList(open)+(open.length===1?' has':' have')+' no control yet. Add '+(open.length===1?'it':'each')+' to a group, or tap it here to keep it always on.',body,'amber');
+ const hot=loads.filter(p=>p.type==='socket').map(p=>p.id);if(hot.length)el('p',andList(hot)+(hot.length===1?': full hot outlet.':': full hot outlets.')+' Nothing to choose.');
+ chips(loads.filter(p=>p.type!=='socket'&&!isSwitchedOutlet(p)),p=>b.requirements[p.id]==='always',p=>p.id,(p,yes)=>write(always=>{if(yes)return always.delete(p.id);always.add(p.id);for(const g of groupEdit)g.loads=g.loads.filter(id=>id!==p.id)}));
+ const need=loads.filter(p=>isSwitchedOutlet(p)&&!b.requirements[p.id]).map(p=>p.id);if(need.length)el('p',andList(need)+(need.length===1?' needs its switch. Add it':' need their switch. Add each')+' to a switch group above.',body,'amber');
+ const open=loads.filter(p=>!b.requirements[p.id]&&!isSwitchedOutlet(p)).map(p=>p.id);if(open.length)el('p',andList(open)+(open.length===1?' has':' have')+' no control yet. Add '+(open.length===1?'it':'each')+' to a group, or tap it here to keep it always on.',body,'amber');
  const pick=(list,map,value)=>chips(list,p=>b[map]?.[p.id]===value,p=>p.id,(p,yes)=>{edit(()=>{b[map]={...b[map]};if(yes)delete b[map][p.id];else b[map][p.id]=value});again()});
  const guard=loads.filter(p=>p.type!=='gfci');if(guard.length){el('h3','Needs GFCI protection');pick(guard,'gfci',true);if(!b.parts.some(p=>p.type==='gfci'))el('p','There is no GFCI receptacle on the wall yet. The solver can suggest one.')}
  for(const d of b.parts.filter(p=>p.type==='disconnect')){el('h3',d.id+' shuts off');pick(loads,'cutoffs',d.id)}
@@ -112,7 +115,7 @@ function optimizeShop(){
 }
 // The shop plan lined up with the wall, so the same cables keep their names, and what changes is listed.
 function shopWork(b){
- const old=clone(b),r=shopPlan(old),w=r.w,was=new Map(w.routes.map(x=>[x,{a:x.a,bends:x.bends,ka:x.ka,kz:x.kz}]));
+ const old=clone(b);soleControl(old);const r=shopPlan(old),w=r.w,was=new Map(w.routes.map(x=>[x,{a:x.a,bends:x.bends,ka:x.ka,kz:x.kz}]));
  if(!r.same&&old.routes.length)reconcile(old,w);
  // Reconcile keeps old bends for a matched cable; the shop path is the point, so it goes back on, turned if the cable was.
  for(const x of w.routes){const s=was.get(x);if(!s||r.same)continue;const turn=s.a!==x.a;x.bends=turn?[...s.bends].reverse():s.bends;const [ka,kz]=turn?[s.kz,s.ka]:[s.ka,s.kz];for(const [k,v] of [['ka',ka],['kz',kz]])if(v)x[k]=v;else delete x[k];x.lock=true}

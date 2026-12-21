@@ -9,7 +9,7 @@ const inWords=n=>['no','one','two','three','four','five','six','seven','eight'][
 const some=(n,one,many=one+'s')=>inWords(n)+' '+(n===1?one:many);
 const andList=list=>list.length<2?list.join(''):list.slice(0,-1).join(', ')+' and '+list.at(-1);
 const capital=s=>s[0].toUpperCase()+s.slice(1);
-const KIND={switch:'single-pole',switch3:'3-way',switch4:'4-way',socket:'receptacle',halfhot:'half-switched receptacle',gfci:'GFCI receptacle'};
+const KIND={switch:'single-pole',switch3:'3-way',switch4:'4-way',socket:'full hot outlet',fullsw:'full switch outlet',halfhot:'half-switched receptacle',gfci:'GFCI receptacle'};
 const isWired=(b,id)=>b.routes.some(r=>r.a===id||r.z===id);
 const sameSet=(x,y)=>x.length===y.length&&x.every(v=>y.includes(v));
 const passes=w=>{const t=validate(w);return t.pass&&!checkRules(w,t.circuits).length};
@@ -43,10 +43,25 @@ function adoptWiring(b,read=readWall(b)){
  const out=[];
  for(const p of b.parts.filter(canShutOff)){
   if(b.requirements[p.id]||!isWired(b,p.id))continue;const now=read[p.id];if(now.dead||now.unclear)continue;
-  const req=now.always?'always':now.ids.join('+');if(!now.always&&!controlIds(b,req))continue;
+  if(now.always&&isSwitchedOutlet(p))continue;const req=now.always?'always':now.ids.join('+');if(!now.always&&!controlIds(b,req))continue;
   if(controlGroups(b).some(g=>!sameSet(g.ids,now.ids)&&g.ids.some(id=>now.ids.includes(id))))continue;
   b.requirements[p.id]=req;out.push(p.id+(now.always?' is always on':' is on '+andList(now.ids)))}
  return out
+}
+// The switches on the wall when they can only make one control: a single-pole, or one full 3-way or 4-way set.
+function onlyControl(b){const ids=b.parts.filter(isSwitch).map(p=>p.id);return ids.length&&fitsJob(b,ids)?ids:null}
+// A switched outlet with no switch chosen gets the only control there is. With more than one, the student picks.
+function soleControl(b){
+ const ids=onlyControl(b),list=ids?b.parts.filter(p=>isSwitchedOutlet(p)&&!controlIds(b,b.requirements[p.id])?.length).map(p=>p.id):[];
+ for(const id of list)b.requirements[id]=ids.join('+');
+ return list.length?[andList(list)+(list.length===1?' works':' work')+' from '+andList(ids)+', the only '+(ids.length===1?'switch':'switches')+' here']:[]
+}
+// Walls saved before outlets came in types. An old outlet on a switch becomes a full switch outlet, any other is full hot.
+function sortOutlets(b){
+ const open=b.parts.filter(p=>['socket','gfci'].includes(p.type)&&!b.requirements[p.id]);let read={};if(open.some(p=>isWired(b,p.id)))try{read=readWall(b)}catch{}
+ for(const p of open){const now=read[p.id];if(!now?.ids.length)b.requirements[p.id]='always';else if(p.type==='socket'){p.type='fullsw';const req=now.ids.join('+');if(!now.unclear&&controlIds(b,req))b.requirements[p.id]=req}}
+ for(const p of b.parts)if(p.type==='socket'&&b.requirements[p.id]!=='always')p.type='fullsw';else if(isSwitchedOutlet(p)&&b.requirements[p.id]==='always')delete b.requirements[p.id];
+ return b
 }
 const wantTypes=n=>n===1?['switch']:['switch3','switch3',...Array(n-2).fill('switch4')];
 const fitsJob=(b,ids)=>String(ids.map(id=>partOf(b,id).type).sort())===String(wantTypes(ids.length).sort());
@@ -61,6 +76,11 @@ function diagnose(b,read=readWall(b)){
  if(!b.parts.some(isLoad))add1('empty',[],'There is nothing to power yet.','A circuit needs at least one light, receptacle or alarm.','Place a load on the wall.');
  for(const p of b.parts.filter(canShutOff))if(!b.requirements[p.id]||!groups.some(g=>g.loads.includes(p.id))&&b.requirements[p.id]!=='always'){
   const now=read[p.id],wiredTo=isWired(b,p.id)&&now.ids.length?'Its wiring reaches '+andList(now.ids)+' now'+(now.unclear?', but they do not work it cleanly.':'.'):isWired(b,p.id)&&now.dead?'It has cable but gets no power now.':'It is not wired yet.';
+  if(isSwitchedOutlet(p)){
+   // Its type already says it is switched. The only question left is which switch.
+   const used=new Set(groups.flatMap(g=>g.ids)),free=b.parts.filter(s=>isSwitch(s)&&!used.has(s.id)),ones=free.filter(s=>s.type==='switch').slice(0,4).map(s=>[s.id]),ways=free.filter(s=>s.type!=='switch').map(s=>s.id),picks=[...ones,...(ways.length>1&&fitsJob(b,ways)?[ways]:[])];
+   const acts=[...groups.slice(0,3).map(g=>({label:'Same switch as '+andList(g.loads),set:set([p.id],g.ids.join('+'))})),...picks.map(ids=>({label:'Use '+andList(ids),set:set([p.id],ids.join('+'))}))];
+   add1('missing',[p.id],'Which switch works '+p.id+'?',p.id+' is a '+KIND[p.type]+'. '+wiredTo,acts.length?'Choose one:':'Place a switch for it on the wall, or make it always hot.',acts.length?acts:[{label:'Make it a full hot outlet',set:b=>swapDevice(b,p.id,'socket')}]);continue}
   add1('missing',[p.id],p.id+' has no control chosen.','The solver cannot tell what should turn it on. '+wiredTo,'Choose one:',[...groups.slice(0,3).map(g=>({label:'Work it with '+andList(g.loads),set:set([p.id],g.ids.join('+'))})),{label:'Keep it always on',set:set([p.id],'always')}])}
  for(const g of groups){if(fitsJob(b,g.ids))continue;
   const n=g.ids.length,kinds=['switch3','switch4','switch'].map(t=>[t,g.ids.filter(id=>partOf(b,id).type===t)]).filter(x=>x[1].length),who=andList(g.loads);
@@ -74,7 +94,7 @@ function diagnose(b,read=readWall(b)){
  // Supply problems are checked with the control problems set aside, so both show at once.
  if(panels.length===1&&!joints.length&&b.parts.some(isLoad)){
   const c=clone(b),bad=new Set(out.flatMap(p=>p.code==='missing'?p.parts:['mix','conflict'].includes(p.code)?groups.filter(g=>g.ids.some(id=>p.parts.includes(id))).flatMap(g=>g.loads):[]));
-  for(const id of bad)c.requirements[id]='always';
+  for(const id of bad){c.requirements[id]='always';if(isSwitchedOutlet(partOf(c,id)))partOf(c,id).type='socket'}
   const found=[],no=m=>found.push(m);if(rulesOf(b).amps>15)no('14/2 and 14/3 Romex need a breaker of 15 A or less. Change it in Circuits and rules.');
   try{const units=powerUnits(c,no),shares=shareSupplies(c,units,no);if(!found.length)assignCircuits(c,shares)}catch(e){no(e.message)}
   for(const m of new Set(found)){const gfci=/needs GFCI protection\. Place a GFCI/.test(m);add1(gfci?'gfci':'supply',[],m,'','')}}
@@ -141,7 +161,7 @@ function patchWall(target,old,read,was){
  function take(s,ids){if(s.z.panel)src.circuits=hotsOf(src).length+1;for(const id of ids)circ[id]=s.z.circuit}
  const feedTo=(p)=>({Black:hotOf(p),White:noNeutral(p)?'cap':'N',Green:'G'});
  // Hangs loads on one network, nearest first.
- function join(ids,zones){const left=new Set(ids);while(left.size){let best=null;for(const id of left){const s=nearest(at(id),zones(),2);if(s&&(!best||s.cost<best.s.cost))best={id,s}}if(!best)stop('No box has room');run(best.s.p,at(best.id),'14/2',best.s.from,feedTo(at(best.id)));circ[best.id]??=best.s.z.circuit;left.delete(best.id)}}
+ function join(ids,zones){if(ids.some(id=>at(id).type==='halfhot'))stop('A half-hot outlet needs two hots');const left=new Set(ids);while(left.size){let best=null;for(const id of left){const s=nearest(at(id),zones(),2);if(s&&(!best||s.cost<best.s.cost))best={id,s}}if(!best)stop('No box has room');run(best.s.p,at(best.id),'14/2',best.s.from,feedTo(at(best.id)));circ[best.id]??=best.s.z.circuit;left.delete(best.id)}}
 
  const always=w.parts.filter(p=>isLoad(p)&&w.requirements[p.id]==='always').sort((p,q)=>(q.type==='gfci')-(p.type==='gfci'));
  for(const p of always)if(!fresh(p.id)&&!read[p.id].always)stop(p.id+' needs rewiring');
@@ -156,7 +176,7 @@ function patchWall(target,old,read,was){
    const now=read[have[0]];if(now.unclear||now.dead||!now.ids.length||!have.every(id=>sameSet(read[id].ids,now.ids)&&!read[id].unclear)||!now.ids.every(id=>g.ids.includes(id)))stop(andList(g.loads)+' needs rewiring');
    const more=g.ids.filter(id=>!now.ids.includes(id));if(more.length)insert(now.ids,more);
    if(need.length&&!allowed(circ[have[0]],need))stop('No circuit has room');for(const id of need)circ[id]=circ[have[0]];
-   join(need,()=>[{hot:key(have[0],'L'),neutral:key(have[0],'N'),circuit:circ[have[0]]}]);continue}
+   join(need,()=>[{hot:key(have[0],at(have[0]).type==='halfhot'?'S':'L'),neutral:key(have[0],'N'),circuit:circ[have[0]]}]);continue}
   if(g.ids.some(id=>!fresh(id)))stop(andList(g.ids)+' needs rewiring');
   const line=switchPath(w,g.ids),ways=(line.length>1?[line,[...line].reverse()]:[line]).map(path=>({path,s:nearest(at(path[0]),supply(g.loads),2),out:Math.min(...g.loads.map(id=>apart(at(id),at(path.at(-1)))))})).filter(x=>x.s).sort((x,y)=>x.s.cost+x.out-y.s.cost-y.out);
   if(!ways.length)stop('No box can feed '+g.ids[0]);const {path,s}=ways[0];take(s,g.loads);run(s.p,at(path[0]),'14/2',s.from,feedTo(at(path[0])));
@@ -218,7 +238,7 @@ function planChange(target,old,read,was){
 }
 // Everything the solver screen needs: what is wrong now, and the tested plans that would put it right, best first.
 function planWork(b){
- const old=clone(b),read=readWall(old),target=clone(b),assumed=adoptWiring(target,read),problems=diagnose(target,read);
+ const old=clone(b),read=readWall(old),target=clone(b),assumed=adoptWiring(target,read),sole=soleControl(target),problems=diagnose(target,read);
  const out={old,read,assumed,problems,plans:[],faults:wallFaults(old)},blocked=problems.some(p=>!['mix','gfci'].includes(p.code));if(blocked)return out;
  const was=old.routes.length?validate(old).circuits:{};let why;
  for(const {board,swaps,drops} of repairs(target,problems,read)){

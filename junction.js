@@ -24,7 +24,11 @@ function releaseEnd(b,partId,ref){const e=unlocked(b,partId,getEnd(b,partId,ref)
 function attachEnd(b,partId,ref,terminal){if(!postsOf(partOf(b,partId)).includes(terminal))throw Error('No such terminal.');const e=unlocked(b,partId,getEnd(b,partId,ref));e.c[e.k]=terminal;tidyBoxes(b)}
 // Puts another device in the same box. A wire stays where it is if the new device has that terminal, or comes loose.
 function swapDevice(b,id,type){
- const p=partOf(b,id);p.type=type;p.on=type==='gfci';if(type==='gfci')delete b.gfci?.[id];
+ const p=partOf(b,id),was=p.type,ends=partEnds(b,id),move=(from,to)=>ends.filter(e=>e.c[e.k]===from).forEach(e=>e.c[e.k]=to);
+ // The switched hot follows the job: all of a full switch outlet, or the top half of a half-hot.
+ if(was==='fullsw'&&type==='halfhot')move('L','S');if(was==='halfhot'&&type==='fullsw'){move('L','');move('S','L')}
+ p.type=type;if(type==='socket'||(type==='gfci'&&!b.requirements[id]))b.requirements[id]='always';else if(isSwitchedOutlet(p)&&b.requirements[id]==='always')delete b.requirements[id];
+ p.on=type==='gfci';if(type==='gfci')delete b.gfci?.[id];
  for(const e of partEnds(b,id))if(e.c[e.k]&&!terminalsOf(p).includes(e.c[e.k]))e.c[e.k]='';tidyBoxes(b)
 }
 function chooseCap(b,boxId,id,cap){
