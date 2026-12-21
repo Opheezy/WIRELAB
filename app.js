@@ -104,9 +104,10 @@ function protection(w,r){const loads=w.parts.filter(isLoad),list=x=>x.map(p=>p.i
  ...w.parts.filter(p=>p.type==='gfci').map(g=>{const on=loads.filter(p=>r.guards[p.id]?.includes(g.id));return g.id+' protects itself'+(on.length?' and '+list(on):' only')+'.'}),
  ...w.parts.filter(p=>p.type==='disconnect').map(d=>{const on=loads.filter(p=>w.cutoffs?.[p.id]===d.id);return on.length?d.id+' is set to shut off '+list(on)+'.':d.id+' has no load assigned to it.'}),
  ...alarmNotes(w,r)]}
-function alarmNotes(w,r){const ids=w.parts.filter(isAlarm).map(p=>p.id);return [
+function alarmNotes(w,r){const ids=w.parts.filter(isAlarm).map(p=>p.id),planned=new Set(ids.map(id=>w.cutoffs?.[id]).filter(Boolean));return [
  ...(ids.length>1&&r.pass?[ids.join(', ')+' are interconnected. When one sounds, they all do.']:[]),
- ...ids.filter(id=>r.cutBy[id]).map(id=>'Not graded: '+id+' loses power with '+r.cutBy[id].join(' and ')+'. Feed alarms ahead of any GFCI or disconnect.')]}
+ ...ids.map(id=>[id,(r.cutBy[id]||[]).filter(x=>!planned.has(x))]).filter(([,x])=>x.length).map(([id,x])=>'Not graded: '+id+' loses power with '+x.join(' and ')+'. Feed alarms ahead of any GFCI, or of a disconnect that is not meant for them.'),
+ ...(planned.size&&ids.some(id=>r.cutBy[id]?.some(x=>planned.has(x)))?['Shop setup: '+[...planned].join(' and ')+' shuts off the smoke alarms. In a real house, alarms usually may not have a switch that turns them off.']:[])]}
 // Every planning assumption is the instructor's to change.
 function circuitRules(){dialog('Circuits and rules');const r=rulesOf(b);
  el('p','These are practice assumptions for the solver. Change them to match your blueprint or your instructor.');

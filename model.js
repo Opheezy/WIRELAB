@@ -35,7 +35,7 @@ const isLoad=p=>['light','socket','fullsw','halfhot','gfci','smoke'].includes(p?
 const isOutlet=p=>['socket','fullsw','halfhot','gfci'].includes(p?.type);
 // The type says how an outlet is fed. A `socket` is always hot. These two need a switch, for all of it or its top half.
 const isSwitchedOutlet=p=>['fullsw','halfhot'].includes(p?.type);
-// Smoke alarms always have power, so they are never put behind a switch, GFCI or disconnect on purpose.
+// Smoke alarms always have power, so they are never put behind a switch or GFCI on purpose. A disconnect may shut them off.
 const isAlarm=p=>p?.type==='smoke';
 const canShutOff=p=>isLoad(p)&&!isAlarm(p);
 const canFeed=p=>!!p&&!['panel','splice'].includes(p.type);
@@ -106,7 +106,7 @@ function checkFile(b){migrate(b);if(b?.version!==VERSION||typeof b.id!=='string'
  if(b.circuits!==undefined&&(!b.circuits||typeof b.circuits!=='object'||!Object.entries(b.circuits).every(([k,v])=>ids.has(k)&&[...CIRCUITS,'own'].includes(v))))throw Error('Invalid circuit choice');
  // Loads that need GFCI protection, and the disconnect that shuts each load off.
  if(b.gfci!==undefined&&(!b.gfci||typeof b.gfci!=='object'||!Object.entries(b.gfci).every(([k,v])=>canShutOff(partOf(b,k))&&v===true)))throw Error('Invalid GFCI choice');
- if(b.cutoffs!==undefined&&(!b.cutoffs||typeof b.cutoffs!=='object'||!Object.entries(b.cutoffs).every(([k,v])=>canShutOff(partOf(b,k))&&partOf(b,v)?.type==='disconnect')))throw Error('Invalid disconnect choice');
+ if(b.cutoffs!==undefined&&(!b.cutoffs||typeof b.cutoffs!=='object'||!Object.entries(b.cutoffs).every(([k,v])=>isLoad(partOf(b,k))&&partOf(b,v)?.type==='disconnect')))throw Error('Invalid disconnect choice');
  // The box the panel feeds first, when the instructor names one.
  if(b.feed!==undefined&&!canFeed(partOf(b,b.feed)))delete b.feed;
  for(const p of b.parts)if(isAlarm(p))b.requirements[p.id]='always';

@@ -57,7 +57,9 @@ function powerUnits(b,no=stop){
 function shareSupplies(b,units,no=stop){
  const by=new Map(units.filter(u=>u.entry).map(u=>[u.entry,u])),gfcis=units.filter(u=>u.entry&&partOf(b,u.entry).type==='gfci'),most=circuitVA(b),carry=new Map(gfcis.map(g=>[g,g.va]));
  const far=(u,g)=>Math.min(...u.parts.map(p=>apart(p,partOf(b,g.entry))));
- for(const u of units){const offs=new Set(u.loads.map(id=>b.cutoffs?.[id]).filter(Boolean));if(offs.size>1)no(u.loads.join(', ')+' share a switch, so they need the same disconnect.');u.off=[...offs][0]||'';u.zone=u.off}
+ // Linked alarms share one supply, so a disconnect chosen for any of them is for them all.
+ const alarmIds=b.parts.filter(isAlarm).map(p=>p.id);
+ for(const u of units){const linked=u.loads.some(id=>alarmIds.includes(id)),offs=new Set((linked?alarmIds:u.loads).map(id=>b.cutoffs?.[id]).filter(Boolean));if(offs.size>1)no(linked?'The smoke alarms are linked together, so they need the same disconnect.':u.loads.join(', ')+' share a switch, so they need the same disconnect.');u.off=[...offs][0]||'';u.zone=u.off}
  for(const u of units.filter(u=>u.loads.some(id=>b.gfci?.[id]&&partOf(b,id).type!=='gfci'))){
   // With no GFCI behind its disconnect, the disconnect itself is fed from one.
   const who=u.loads.join(', '),inner=gfcis.filter(g=>g!==u&&g.off===u.off),wrap=u.off&&!inner.length?by.get(u.off):null;if(wrap?.zone)continue;
@@ -69,7 +71,7 @@ function shareSupplies(b,units,no=stop){
  }
  const alarm=u=>isAlarm(u.parts[0]),first=units.find(alarm),groups=new Map(),top=u=>{while(u.zone)u=by.get(u.zone);return alarm(u)?first:u};for(const u of units)groups.set(top(u),[...(groups.get(top(u))||[]),u]);
  return [...groups.values()].map(members=>{const loads=members.flatMap(u=>u.loads),wants=new Set(members.map(u=>u.want).filter(Boolean)),why=members.length>1&&alarm(members[0])?' are interconnected':members.length>1?' share a GFCI or disconnect':' share a switch';
-  if(wants.size>1||(wants.has('own')&&!alarm(members[0])&&members.filter(u=>u.loads.length).length>1))no(loads.join(', ')+why+', so they need the same circuit.');
+  if(wants.size>1||(wants.has('own')&&members.some(u=>u.loads.length&&!alarm(u))&&members.filter(u=>u.loads.length).length>1))no(loads.join(', ')+why+', so they need the same circuit.');
   return {members,loads,why,want:[...wants][0],parts:members.flatMap(u=>u.parts),va:members.reduce((n,u)=>n+u.va,0)}})
 }
 // Uses as few circuits as the rules allow, and keeps neighbors together where there is a choice.

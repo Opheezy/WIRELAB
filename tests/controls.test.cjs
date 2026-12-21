@@ -45,3 +45,19 @@ test('Forty random walls with dimmers and photocells solve cleanly',()=>{
    try{const w=solve(place(list)),t=validate(w);if(!t.pass||checkRules(w,t.circuits).length)bad.push(t.errors)}catch(e){bad.push(e.message)}}return bad`);
  assert.deepEqual(r,[])
 });
+
+test('A disconnect can shut off the smoke alarms, linked or alone',()=>{
+ for(const n of [1,2,3]){
+  const r=json(`const b=place([['panel',80,200],['disconnect',240,200],['smoke',400,120],...(${n}>1?[['smoke',560,120]]:[]),...(${n}>2?[['smoke',720,120]]:[]),['socket',240,420,'always'],['switch',400,420],['light',560,420,'S1']]);b.cutoffs={SA1:'D1'};
+   const w=solve(b),t=validate(w),ids=w.parts.filter(isAlarm).map(p=>p.id),on=evaluate(w,{D1:true,SA1:true},true),off=evaluate(w,{D1:false,SA1:true},true),s=shopPlan(w);
+   return {pass:t.pass,errors:t.errors,groups:on.groups.length,on:ids.every(id=>on.loads[id]),sound:ids.every(id=>on.sounding[id]),off:ids.some(id=>off.loads[id]||off.sounding[id]),rest:off.loads.R1,kept:checkFile(clone(w)).cutoffs,cut:Object.keys(t.cutBy).length,shop:s.pass&&!evaluate(s.w,{D1:false},true).loads.SA1}`);
+  assert.ok(r.pass,n+': '+r.errors);assert.equal(r.groups,1);assert.ok(r.on&&r.sound&&r.rest&&r.shop);assert.equal(r.off,false,'all alarms go off with D1');assert.deepEqual(r.kept,{SA1:'D1'});assert.equal(r.cut,n)}
+});
+test('Alarms on two disconnects are refused, and an alarm D1 should cut but does not fails the test',()=>{
+ const r=json(`const row=[['panel',80,200],['disconnect',240,200],['disconnect',240,420],['smoke',400,120],['smoke',560,120]],b=place(row);b.cutoffs={SA1:'D1',SA2:'D2'};let why='';try{solve(b)}catch(e){why=e.message}const c=solve(place(row));c.cutoffs={SA1:'D1'};return {why,errors:validate(c).errors}`);
+ assert.match(r.why,/same disconnect/);assert.ok(r.errors.some(m=>/SA1 · stays on when D1 is off/.test(m)))
+});
+test('A disconnect for the alarms can be added to a finished wall',()=>{
+ const r=json(`const b=solve(place([['panel',80,200],['smoke',400,120],['smoke',560,120],['socket',240,420,'always']]));add(b,'disconnect',240,200);b.cutoffs={SA1:'D1',SA2:'D1'};const k=planWork(b),p=k.plans[0];return {bad:k.problems.map(x=>x.title),pass:!!p?.test.pass,off:p&&evaluate(p.w,{D1:false},true).loads}`);
+ assert.deepEqual(r.bad,[]);assert.ok(r.pass);assert.deepEqual([r.off.SA1,r.off.SA2,r.off.R1],[false,false,true])
+});

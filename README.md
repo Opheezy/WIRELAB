@@ -75,7 +75,9 @@ Each half has its own ON or OFF tag and its own glow, and flipping the switch sa
 
 A **smoke alarm** is a 120 V hardwired type with Hot, Neutral and Signal connections. Run 14/2 to the first alarm, then 14/3 from alarm to alarm, with the red wires on Signal. With power on, open any alarm and press **TEST**. Every powered alarm joined to it sounds. One that is not linked stays quiet.
 
-Test fails alarms that are not all interconnected, a signal wire tied to hot, neutral or ground, linked alarms on different circuits, and an alarm that a switch can turn off. It notes, without grading, an alarm that a GFCI or disconnect would cut off. The solver keeps all alarms on one circuit and links them in one unbroken 14/3 run. Other boxes on that circuit can still share power with them.
+Test fails alarms that are not all interconnected, a signal wire tied to hot, neutral or ground, linked alarms on different circuits, and an alarm that a switch can turn off. It notes, without grading, an alarm that a GFCI or disconnect would cut off by accident.
+
+To shut alarms off with a disconnect, as some shop boards do, pick **Smoke alarms** under that disconnect in Circuit solver. Linked alarms go on and off together. Real homes usually may not have a switch that turns the alarms off, so Test says so without grading it. The solver keeps all alarms on one circuit and links them in one unbroken 14/3 run. Other boxes on that circuit can still share power with them.
 
 The ground lands on the box. Battery backup and where alarms are required are not modeled.
 

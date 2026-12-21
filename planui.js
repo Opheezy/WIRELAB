@@ -34,7 +34,9 @@ function requirements(stay){
  const open=loads.filter(p=>!b.requirements[p.id]&&!isSwitchedOutlet(p)).map(p=>p.id);if(open.length)el('p',andList(open)+(open.length===1?' has':' have')+' no control yet. Add '+(open.length===1?'it':'each')+' to a group, or tap it here to keep it always on.',body,'amber');
  const pick=(list,map,value)=>chips(list,p=>b[map]?.[p.id]===value,p=>p.id,(p,yes)=>{edit(()=>{b[map]={...b[map]};if(yes)delete b[map][p.id];else b[map][p.id]=value});again()});
  const guard=loads.filter(p=>p.type!=='gfci');if(guard.length){el('h3','Needs GFCI protection');pick(guard,'gfci',true);if(!b.parts.some(p=>p.type==='gfci'))el('p','There is no GFCI receptacle on the wall yet. The solver can suggest one.')}
- for(const d of b.parts.filter(p=>p.type==='disconnect')){el('h3',d.id+' shuts off');pick(loads,'cutoffs',d.id)}
+ for(const d of b.parts.filter(p=>p.type==='disconnect')){el('h3',d.id+' shuts off');
+  // Linked alarms go on and off together, so they share one button.
+  chips([...loads,...alarms.slice(0,1)],p=>(isAlarm(p)?alarms:[p]).some(q=>b.cutoffs?.[q.id]===d.id),p=>isAlarm(p)?'Smoke alarm'+(alarms.length>1?'s':'')+' · '+andList(alarms.map(q=>q.id)):p.id,(p,yes)=>{edit(()=>{b.cutoffs={...b.cutoffs};for(const q of isAlarm(p)?alarms:[p])if(yes)delete b.cutoffs[q.id];else b.cutoffs[q.id]=d.id});again()})}
  listRow('Circuits and rules',(rulesOf(b).auto?'Automatic lab power':circuitVA(b)+' VA per circuit')+', box fill and circuit choices',ICON.gear,circuitRules);
  el('p',b.routes.length?'The solver keeps the cables you have and shows every change before anything moves.':'The solver uses 14/2 and 14/3 Romex. It brings power from the panel once per circuit, then shares it between boxes that have constant hot and neutral.');
  btn('Generate solution',generate,body,'gold');
