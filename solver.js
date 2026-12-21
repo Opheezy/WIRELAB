@@ -37,6 +37,7 @@ function powerUnits(b,no=stop){
  const units=[],groups=new Map(),used=new Set();
  for(const p of b.parts.filter(isLoad)){
   const ids=controlIds(b,b.requirements[p.id]);if(!ids){no('Choose a control for '+p.id+'.');continue}
+  if(!ids.length&&p.type==='halfhot'){no(p.id+' is a half-switched receptacle. Put it in a switch group for its top half, or swap it for a duplex receptacle to keep it all on.');continue}
   if(!ids.length){units.push({loads:[p.id],entry:p.id});continue}
   if(ids.length<2&&partOf(b,ids[0]).type!=='switch'){no('Use two 3-way switches to control a load from two places.');continue}
   const k=[...ids].sort().join('+');if(groups.has(k)){groups.get(k).loads.push(p.id);continue}
@@ -99,11 +100,14 @@ function switchPath(b,ids){
 // One candidate: a tree for every constant-power network and every switched network.
 function growTrees(b,units,paths,boxes,turn){
  const src=b.parts.find(p=>p.type==='panel'),at=id=>partOf(b,id),trees=[],fixed={},deg={},loop=b.exercise==='junction-box'?b.parts.find(p=>p.type==='jbox'):null;
+ // The bottom half of a half-switched receptacle needs constant power, so it is on the circuit's network too.
+ // Beside the switch that works its top half, one 14/3 carries both, so that pair is cheaper.
+ const half=u=>u.loads.filter(id=>at(id).type==='halfhot'),mate=new Map(units.filter(u=>u.ids).flatMap(u=>{const p=paths.get(u);return p[0]===p.at(-1)?half(u).map(id=>[id,p[0]]):[]}));
  const runThrough=id=>{const f=fixed[id]??={wires:0,grounds:0};f.wires+=3;f.grounds++};
  // Cables between alarms always come first, so the alarms form one unbroken 14/3 run.
  const many=b.parts.filter(isAlarm).length>1,pair=(u,v)=>isAlarm(at(u))&&isAlarm(at(v)),perCable=p=>many&&isAlarm(p)?3:2;
  let cost=0;
- for(const c of CIRCUITS){const mine=units.filter(u=>u.circuit===c);for(const zone of new Set(mine.map(u=>u.zone).sort()))trees.push({id:zone?zone+' load side':c,circuit:c,zone,root:zone||src.id,nodes:mine.filter(u=>u.zone===zone).flatMap(u=>u.ids?(loop&&u.ids.length===1?[]:[paths.get(u)[0]]):[u.entry])})}
+ for(const c of CIRCUITS){const mine=units.filter(u=>u.circuit===c);for(const zone of new Set(mine.map(u=>u.zone).sort()))trees.push({id:zone?zone+' load side':c,circuit:c,zone,root:zone||src.id,nodes:mine.filter(u=>u.zone===zone).flatMap(u=>u.ids?[...(loop&&u.ids.length===1?[]:[paths.get(u)[0]]),...half(u)]:[u.entry])})}
  for(const u of units)if(u.ids){const path=paths.get(u),viaBox=loop&&path.length===1;
   for(let i=1;i<path.length;i++){runThrough(path[i-1]);runThrough(path[i]);cost+=1.3*lay(at(path[i-1]),at(path[i]),'14/3')}
   if(viaBox){runThrough(path[0]);runThrough(loop.id);const t=trees.find(t=>t.circuit===u.circuit&&t.zone===u.zone);if(!t.nodes.includes(loop.id))t.nodes.push(loop.id)}
@@ -111,7 +115,7 @@ function growTrees(b,units,paths,boxes,turn){
  for(const [id,tree] of boxes)trees.find(t=>t.id===tree).nodes.push(id);
  const over=(id,d=deg[id]||0)=>{const p=at(id),f=fixed[id]||{wires:0,grounds:0};return p===src?0:OVERFULL*(Math.max(0,boxSpace(p,f.wires+perCable(p)*d,f.grounds+d)-boxLimit(b,p)-1e-9)+Math.max(0,f.grounds+d-CAPS.red.max))};
  const kindOf=(u,v)=>many&&pair(u,v)?'14/3':'14/2',home=(u,v)=>(u===src.id||v===src.id)&&!isHeld(at(u),at(v))?HOME_RUN:0;
- const span=(u,v)=>lay(at(u),at(v),kindOf(u,v),turn)+home(u,v)-(pair(u,v)?LINKED:0);
+ const span=(u,v)=>lay(at(u),at(v),kindOf(u,v),turn)*(mate.get(u)===v||mate.get(v)===u?.5:1)+home(u,v)-(pair(u,v)?LINKED:0);
  for(const t of trees){t.edges=[];const inside=[t.root],left=new Set(t.nodes);
   while(left.size){let best=null;for(const u of inside)for(const v of left){const w=span(u,v);if(!best||w<best.w)best={u,v,w}}left.delete(best.v);inside.push(best.v);t.edges.push([best.u,best.v]);for(const id of [best.u,best.v])deg[id]=(deg[id]||0)+1}}
  // Swap one cable at a time for a better one, which also moves cables out of boxes that are too full.
@@ -144,7 +148,7 @@ function planOptions(b,units){
 function buildPlan(original,{trees}){
  const b=clone(original),joins=new Map(),at=id=>partOf(b,id),src=b.parts.find(p=>p.type==='panel');
  // Where a wire lands. Inside a pass-through box it joins the other wires of its net.
- const hot=(p,circuit)=>({panel:HOTS[CIRCUITS.indexOf(circuit)],light:'L',socket:'L',gfci:'L',smoke:'L',switch:'A',switch3:'C',switch4:'A1',disconnect:'A'})[p.type],white=p=>noNeutral(p)?'':'N';
+ const hot=(p,circuit)=>({panel:HOTS[CIRCUITS.indexOf(circuit)],light:'L',socket:'L',halfhot:'L',gfci:'L',smoke:'L',switch:'A',switch3:'C',switch4:'A1',disconnect:'A'})[p.type],white=p=>noNeutral(p)?'':'N';
  function run(u,v,kind,wires){
   if(b.exercise==='junction-box'&&at(u).type==='jbox')return run(v,u,kind,Object.fromEntries(Object.entries(wires).map(([c,[x,y,net]])=>[c,[y,x,net]])));
   const r=cable(b,u,v,[],CABLES[kind]);wires={White:[white(at(u)),white(at(v)),'neutral'],Green:['G','G','ground'],...wires};
@@ -154,11 +158,19 @@ function buildPlan(original,{trees}){
  for(const t of trees.filter(t=>t.circuit))walk(t,(u,v)=>{const from=at(u),out=t.zone===u&&from.type,linked=isAlarm(from)&&isAlarm(at(v));
   run(u,v,linked?'14/3':'14/2',{...(linked?{Red:['I','I','signal']}:{}),Black:[out==='gfci'?'LH':out?'B':hot(from,t.circuit),hot(at(v),t.circuit),'feed'],...(out==='gfci'?{White:['LN',white(at(v)),'neutral']}:{})})});
  for(const t of trees.filter(t=>t.unit)){
-  const {path}=t,net='switched '+path.at(-1),give=p=>isSwitch(p)?(p.type==='switch'?'B':'C'):'L';
+  const {path}=t,net='switched '+path.at(-1),give=p=>isSwitch(p)?(p.type==='switch'?'B':'C'):p.type==='halfhot'?'S':'L';
   if(t.loop)run(path[0],t.loop,'14/3',{Black:['A','','feed'],Red:['B','',net]});
   for(let i=1;i<path.length;i++){const away=i===1?['T1','T2']:['B1','B2'],into=i===path.length-1?['T1','T2']:['A1','A2'];run(path[i-1],path[i],'14/3',{Black:[away[0],into[0]],Red:[away[1],into[1]]})}
   walk(t,(u,v)=>run(u,v,'14/2',{Black:[give(at(u)),give(at(v)),net]}))
  }
+ // A half-switched receptacle fed constant and switched power from the same box gets one 14/3: black to the bottom,
+ // red to the top, and one white.
+ for(const h of b.parts.filter(p=>p.type==='halfhot')){
+  const far=r=>r.a===h.id?r.z:r.a,two=k=>b.routes.filter(r=>cableKind(r)==='14/2'&&[r.a,r.z].includes(h.id)&&at(far(r)).type!=='jbox'&&r.cores.some(c=>c.color==='Black'&&c[r.a===h.id?'a':'z']===k));
+  const leg=two('S')[0],feed=leg&&two('L').find(r=>far(r)===far(leg));if(!feed)continue;
+  const end=(r,color,k)=>r.cores.find(c=>c.color===color)[k],side=(r,id)=>r.a===id?'a':'z',r=cable(b,h.id,far(feed),[],CABLES['14/3']);
+  for(const c of r.cores){const [src,color]=c.color==='Red'?[leg,'Black']:[feed,c.color];c.a=end(src,color,side(src,h.id));c.z=end(src,color,side(src,far(feed)))}
+  b.routes=b.routes.filter(x=>x!==feed&&x!==leg)}
  for(const [id,nets] of joins)for(const ends of nets.values())capTogether(at(id),ends);
  // Switches and disconnects have no neutral terminal. Whites passing through are capped together, and a single one is capped off.
  for(const s of b.parts.filter(noNeutral)){const whites=partEnds(b,s.id).filter(e=>e.c.color==='White');if(whites.length)capTogether(s,whites)}

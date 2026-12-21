@@ -9,7 +9,7 @@ const inWords=n=>['no','one','two','three','four','five','six','seven','eight'][
 const some=(n,one,many=one+'s')=>inWords(n)+' '+(n===1?one:many);
 const andList=list=>list.length<2?list.join(''):list.slice(0,-1).join(', ')+' and '+list.at(-1);
 const capital=s=>s[0].toUpperCase()+s.slice(1);
-const KIND={switch:'single-pole',switch3:'3-way',switch4:'4-way',socket:'receptacle',gfci:'GFCI receptacle'};
+const KIND={switch:'single-pole',switch3:'3-way',switch4:'4-way',socket:'receptacle',halfhot:'half-switched receptacle',gfci:'GFCI receptacle'};
 const isWired=(b,id)=>b.routes.some(r=>r.a===id||r.z===id);
 const sameSet=(x,y)=>x.length===y.length&&x.every(v=>y.includes(v));
 const passes=w=>{const t=validate(w);return t.pass&&!checkRules(w,t.circuits).length};

@@ -30,8 +30,8 @@ function xrayFlow(b,{outlets=true,fault=''}={}){
  const push=new Map(),put=(k,v)=>push.set(k,(push.get(k)||0)+v),volts=rulesOf(b).volts||120;
  const feed=p=>HOTS[CIRCUITS.indexOf(state.circuits[p.id])];
  for(const p of b.parts.filter(isLoad)){
-  if(!state.loads[p.id]||!feed(p)||(!outlets&&['socket','gfci'].includes(p.type)))continue;
-  const I=loadVA(b,p)/volts,flip=find(at(p,'L'))===find(at(src,'N')),[h,n]=flip?['N','L']:['L','N'];if(!I)continue;
+  if(!state.loads[p.id]||!feed(p)||(!outlets&&isOutlet(p)))continue;
+  const I=loadVA(b,p)/volts,flip=find(at(p,'L'))===find(at(src,'N')),[h,n]=flip?['N','L']:[p.type==='halfhot'?'S':'L','N'];if(!I)continue;
   put(at(src,feed(p)),I);put(at(p,h),-I);put(at(p,n),I);put(at(src,'N'),-I);out.works[p.id]=flip?-I:I;out.supply[feed(p)]=(out.supply[feed(p)]||0)+I}
  const bad=fault&&partOf(b,fault);
  if(bad&&state.loads[fault]&&feed(bad)){const path=find(at(bad,'G'))===find(at(src,'G'));out.fault={id:fault,path,from:feed(bad)};
@@ -60,7 +60,7 @@ const ROLES={
 
 // --- Places inside a box, measured from its center before rotation.
 const INSIDE={
- light:{L:[-14,8],N:[14,8],G:[0,24]},socket:{L:[14,2],N:[-14,2],G:[0,31]},smoke:{L:[-15,-10],N:[15,-10],I:[-15,14],G:[15,14]},
+ light:{L:[-14,8],N:[14,8],G:[0,24]},socket:{L:[14,2],N:[-14,2],G:[0,31]},halfhot:{S:[14,-16],L:[14,18],N:[-14,2],G:[0,31]},smoke:{L:[-15,-10],N:[15,-10],I:[-15,14],G:[15,14]},
  gfci:{L:[14,18],N:[-14,18],LH:[14,-18],LN:[-14,-18],G:[0,34]},switch:{A:[13,16],B:[13,-18],G:[-13,28]},
  switch3:{C:[13,16],T1:[-13,-18],T2:[13,-18],G:[-13,28]},switch4:{A1:[-13,-18],A2:[13,-18],B1:[-13,14],B2:[13,14],G:[0,34]},
  disconnect:{A:[12,-26],B:[12,20],G:[-16,34]},panel:{L:[-22,-28],L2:[-22,-6],L3:[-22,16],N:[22,-16],G:[22,24]},splice:{J:[0,0]}};
@@ -114,10 +114,10 @@ function xrayLayer(b,flow,look){
   const shut=flow.state.joined.filter(([a])=>a.startsWith(p.id+'.'));
   for(const [a,z] of shut)works+=metal(line(S(a.split('.')[1]),S(z.split('.')[1])),flow.amps['in:'+a+'|'+z]||0,look,{skin:'#b9c0bd'});
   if(!shut.length)for(const [a,z] of contacts(p,true)){const s=S(a),t=S(z),[nx,ny]=[-(t[1]-s[1])*.45,(t[0]-s[0])*.45];works+=`<path d="${line(s,[s[0]+(t[0]-s[0])*.72+nx,s[1]+(t[1]-s[1])*.72+ny])}" stroke="#b9c0bd" stroke-width="2.8"/>`}
-  if(isLoad(p)){const I=flow.works[p.id]||0,plug=['socket','gfci'].includes(p.type);
+  if(isLoad(p)){const I=flow.works[p.id]||0,plug=isOutlet(p);
    if(p.type==='light'){const a=S('L'),z=S('N');if(on)boxes+=`<circle class="glow" cx="${p.x}" cy="${p.y}" r="38"/>`;works+=metal('M'+l(a)+[[-14,-12],[-9,-12],[-7,-18],[-3,-8],[0,-18],[3,-8],[7,-18],[9,-12],[14,-12]].map(q=>' L'+l(local(...q))).join('')+' L'+l(z),I,look,{skin:on?'#fff1a8':'#8f9997'})}
    else if(p.type==='smoke')works+=metal(line(S('L'),S('N'),local(0,-30)),I,look,{skin:'#8f9997'});
-   else if(I)works+=metal(line(S('L'),S('N'),local(0,p.type==='gfci'?32:22)),I,look,{skin:'#8f9997'});
+   else if(I)works+=metal(line(S(p.type==='halfhot'?'S':'L'),S('N'),local(0,p.type==='gfci'?32:22)),I,look,{skin:'#8f9997'});
    if(plug&&I&&inner)works+=`<text x="${local(0,10)[0]}" y="${local(0,10)[1]}">in use</text>`}
   if(p.type==='panel'){
    for(const t of hotsOf(p)){const I=flow.supply[t]||0;if(I)works+=metal(line(S('N'),S(t),local(0,-70)),I,look,{skin:'#8f9997'})}

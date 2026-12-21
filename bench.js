@@ -102,7 +102,7 @@ function renderBench(){
  const {p,W,H,T}=view,focus=document.activeElement?.closest?.('#stage [tabindex]'),at=focus&&{...focus.dataset};
  if(pick?.startsWith('e:')&&!view.ends.some(e=>'e:'+e.ref===pick))pick=null;
  if(pick?.startsWith('s:')&&!p.splices?.some(s=>'s:'+s.id===pick))pick=null;
- $('benchtitle').textContent=p.id+' · '+({jbox:'Box',switch:'Switch',switch3:'3-way',switch4:'4-way',light:'Light',socket:'Receptacle',panel:'Panel',splice:'Connector',gfci:'GFCI',disconnect:'Disconnect',smoke:'Smoke'})[p.type];$('benchlid').textContent=p.type==='jbox'?'Close lid':'Done';
+ $('benchtitle').textContent=p.id+' · '+({jbox:'Box',switch:'Switch',switch3:'3-way',switch4:'4-way',light:'Light',socket:'Receptacle',halfhot:'Half-hot',panel:'Panel',splice:'Connector',gfci:'GFCI',disconnect:'Disconnect',smoke:'Smoke'})[p.type];$('benchlid').textContent=p.type==='jbox'?'Close lid':'Done';
  $('benchundo').disabled=!past.length;$('benchredo').disabled=!future.length;
  stage.setAttribute('viewBox','0 0 '+W+' '+H);
  const cables=view.cables.map(c=>{const flat=c.side==='left'||c.side==='right',s=c.side==='left'||c.side==='top'?-1:1;

@@ -1,13 +1,15 @@
 const VERSION=2;
-const TYPES={panel:['L','N','G'],light:['L','N','G'],socket:['L','N','G'],switch:['A','B','G'],switch3:['C','T1','T2','G'],switch4:['A1','A2','B1','B2','G'],splice:['J'],jbox:[],gfci:['L','N','LH','LN','G'],disconnect:['A','B','G'],smoke:['L','N','I','G']};
-const names={panel:'Breaker panel',light:'Light fixture',socket:'Duplex receptacle',switch:'Single-pole switch',switch3:'3-way switch',switch4:'4-way switch',splice:'Splice connector',jbox:'Junction box',gfci:'GFCI receptacle',disconnect:'Disconnect switch',smoke:'Smoke alarm'};
-const prefix={panel:'P',light:'L',socket:'R',switch:'S',switch3:'S',switch4:'S',splice:'J',jbox:'JB',gfci:'GF',disconnect:'D',smoke:'SA'};
+const TYPES={panel:['L','N','G'],light:['L','N','G'],socket:['L','N','G'],halfhot:['S','L','N','G'],switch:['A','B','G'],switch3:['C','T1','T2','G'],switch4:['A1','A2','B1','B2','G'],splice:['J'],jbox:[],gfci:['L','N','LH','LN','G'],disconnect:['A','B','G'],smoke:['L','N','I','G']};
+const names={panel:'Breaker panel',light:'Light fixture',socket:'Duplex receptacle',halfhot:'Half-switched receptacle',switch:'Single-pole switch',switch3:'3-way switch',switch4:'4-way switch',splice:'Splice connector',jbox:'Junction box',gfci:'GFCI receptacle',disconnect:'Disconnect switch',smoke:'Smoke alarm'};
+const prefix={panel:'P',light:'L',socket:'R',halfhot:'R',switch:'S',switch3:'S',switch4:'S',splice:'J',jbox:'JB',gfci:'GF',disconnect:'D',smoke:'SA'};
 // Cap capacities are practice values for this simulator, not manufacturer ratings.
 const CAPS={orange:{max:2},yellow:{max:3},red:{max:6}};
 // Romex is named by gauge and insulated wires. The ground is extra, as on the jacket.
 const CABLES={'14/2':['Black','White','Green'],'14/3':['Black','Red','White','Green']};
 function cableKind(r){const have=r.cores.map(c=>c.color).sort().join();const kind=Object.keys(CABLES).find(k=>[...CABLES[k]].sort().join()===have);return kind||(r.cores.length===1?r.cores[0].color.toLowerCase():r.cores.length+' wires')}
-const TERMINAL_LABELS={switch3:{C:'Common',T1:'Trav 1',T2:'Trav 2',G:'Ground'},switch4:{A1:'In A1',A2:'In A2',B1:'Out B1',B2:'Out B2',G:'Ground'},gfci:{L:'Line H',N:'Line N',LH:'Load H',LN:'Load N',G:'Ground'},disconnect:{A:'Line',B:'Load',G:'Ground'},smoke:{L:'Hot',N:'Neutral',I:'Signal',G:'Ground'}};
+// A half-switched receptacle has the tab broken off on the brass side: the top half has its own switched hot,
+// the bottom half stays hot, and both halves share one neutral.
+const TERMINAL_LABELS={halfhot:{S:'Top · SW',L:'Bottom · hot',N:'Neutral',G:'Ground'},switch3:{C:'Common',T1:'Trav 1',T2:'Trav 2',G:'Ground'},switch4:{A1:'In A1',A2:'In A2',B1:'Out B1',B2:'Out B2',G:'Ground'},gfci:{L:'Line H',N:'Line N',LH:'Load H',LN:'Load N',G:'Ground'},disconnect:{A:'Line',B:'Load',G:'Ground'},smoke:{L:'Hot',N:'Neutral',I:'Signal',G:'Ground'}};
 const TERMINAL_HELP={L:'line',N:'neutral',G:'ground',A:'contact A',B:'contact B',J:'joins all'};
 // Takes a part, or just its type. A panel with several circuits names each breaker's hot terminal.
 const terminalLabel=(p,t)=>p?.circuits>1?(HOTS.includes(t)?'C'+(HOTS.indexOf(t)+1)+' hot':{N:'Neutral',G:'Ground'}[t]):TERMINAL_LABELS[p?.type||p]?.[t]||t+' · '+TERMINAL_HELP[t];
@@ -19,7 +21,8 @@ const postsOf=p=>p.type==='panel'?[...hotsOf(p),'N','G']:TYPES[p.type];
 const RULES={amps:15,volts:120,percent:80,lightVA:100,socketVA:180,smokeVA:10,outlets:0,gangBox:18,octagonBox:21.5,separate:false};
 const rulesOf=b=>({...RULES,...b.rules});
 const isSwitch=p=>['switch','switch3','switch4'].includes(p?.type);
-const isLoad=p=>['light','socket','gfci','smoke'].includes(p?.type);
+const isLoad=p=>['light','socket','halfhot','gfci','smoke'].includes(p?.type);
+const isOutlet=p=>['socket','halfhot','gfci'].includes(p?.type);
 // Smoke alarms always have power, so they are never put behind a switch, GFCI or disconnect on purpose.
 const isAlarm=p=>p?.type==='smoke';
 const canShutOff=p=>isLoad(p)&&!isAlarm(p);

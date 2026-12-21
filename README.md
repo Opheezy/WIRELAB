@@ -48,6 +48,12 @@ A **disconnect switch** opens the hot to whatever is wired after it. White wires
 
 In **Circuit solver**, mark the loads that need GFCI protection and the loads each disconnect shuts off. The solver feeds them from the LOAD side of the nearest suitable GFCI or from the disconnect, and leaves everything else ahead of it. Test checks both.
 
+## Half-switched receptacles
+
+A half-switched (half-hot) receptacle has the tab broken off on its brass side, so it has three terminals besides ground: **Top · SW** for the switched hot, **Bottom · hot** for constant hot, and one **Neutral** shared by both halves. Put it in a switch group in Circuit solver, and its switches work the top half while the bottom half stays live. The solver feeds it with one 14/3 from the switch box when it can: black to the bottom, red to the top.
+
+Each half has its own ON or OFF tag and its own glow, and flipping the switch says "R1 top half is live" or "dead". Test fails if the bottom half ever loses power.
+
 ## Smoke alarms
 
 A **smoke alarm** is a 120 V hardwired type with Hot, Neutral and Signal connections. Run 14/2 to the first alarm, then 14/3 from alarm to alarm, with the red wires on Signal. With power on, open any alarm and press **TEST**. Every powered alarm joined to it sounds. One that is not linked stays quiet.

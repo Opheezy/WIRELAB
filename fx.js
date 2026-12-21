@@ -69,12 +69,12 @@ const fx=(()=>{
   let flipped=false;for(const id in now.on)if(id in was.on&&was.on[id]!==now.on[id]){const p=partOf(b,id);if(isSwitch(p)||p.type==='disconnect'||p.type==='gfci'){flipped=true;squeeze(id)}}
   if(flipped)play('click');
   const lit=[],dark=[];for(const id in now.loads)if(id in was.loads&&!!was.loads[id]!==!!now.loads[id])(now.loads[id]?lit:dark).push(partOf(b,id));
-  const sockets=l=>l.filter(p=>['socket','gfci'].includes(p?.type));
+  const sockets=l=>l.filter(isOutlet),named=p=>p.type==='halfhot'?p.id+' top half':p.id;
   if(lit.some(p=>p?.type==='light'))play('lightOn');else if(dark.some(p=>p?.type==='light'))play('lightOff');
   if(sockets(lit).length)play('socketOn');else if(sockets(dark).length)play('socketOff');
   for(const p of lit){const h=partAt(p.id)?.querySelector('.halo');if(h&&!calm())h.classList.add(p.type==='light'?'flick':'pop')}
   // A receptacle has no light of its own, so say it out loud when one changes and the power did not just go on or off.
-  if(now.power===was.power&&!now.tripped&&!tripText&&!sheet.open&&!(typeof bench!=='undefined'&&bench.open)){const on=sockets(lit).map(p=>p.id),off=sockets(dark).map(p=>p.id);
+  if(now.power===was.power&&!now.tripped&&!tripText&&!sheet.open&&!(typeof bench!=='undefined'&&bench.open)){const on=sockets(lit).map(named),off=sockets(dark).map(named);
    if(on.length||off.length)msg([on.length?list(on)+(on.length>1?' are':' is')+' live':'',off.length?list(off)+(off.length>1?' are':' is')+' dead':''].filter(Boolean).join('. ')+'.')}
   if(Object.keys(now.sounding).some(id=>now.sounding[id]&&!was.sounding[id]))play('alarm');
   if(now.tight>was.tight)play('twist');
