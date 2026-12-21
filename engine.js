@@ -7,13 +7,15 @@ function wiresOf(b){
  if(open)continue;
  const ok=['a','z'].every(k=>{const p=partOf(b,r[k]);return p&&terminalsOf(p).includes(c[k])});if(!ok){issues.push('Invalid terminal on '+r.a+' → '+r.z);continue}links.push([committed(b,r,c,'a'),committed(b,r,c,'z'),r,c])}
  for(const p of b.parts)for(const s of splicesOf(p))if(s.tight&&!s.spare&&partEnds(b,p.id).filter(e=>e.c[e.k]===s.id).length<2)issues.push(p.id+' · '+s.id+' holds only one conductor');
- return {issues,links}
+ // Power comes in with a ground wire inside, so the whole project is grounded back to the panel.
+ for(const r of b.routes)if(r.bx&&bringsPower(b,r.a,r.z)&&!r.cores.some(c=>c.color==='Green'))issues.push(r.a+' → '+r.z+' · needs a ground wire inside. BX that brings power in from the panel or a disconnect always has one');
+ return {issues,links,bonds:bondsOf(b).map(x=>[x.a,x.z])}
 }
 function evaluate(b,states={},energized=b.power&&!b.tripped&&!b.breakerOpen,wires=wiresOf(b)){
  const issues=[...wires.issues],links=wires.links,faults=[],unsupported=[],loads={},halves={},dim={},circuits={},sounding={},sources=b.parts.filter(p=>p.type==='panel');
  // Electrical nets, with the contacts of some devices held open.
  const isOn=p=>states[p.id]??p.on,locked=new Set(),pairs=off=>b.parts.filter(p=>!off.has(p.id)).flatMap(p=>contacts(p,isOn(p)).map(c=>c.map(t=>key(p.id,t))));
- const nets=off=>{const parent=new Map(),find=k=>{while(parent.has(k))k=parent.get(k);return k};for(let [a,z] of [...links,...pairs(off)]){a=find(a);z=find(z);if(a!==z)parent.set(z,a)}return find};
+ const nets=off=>{const parent=new Map(),find=k=>{while(parent.has(k))k=parent.get(k);return k};for(let [a,z] of [...links,...wires.bonds,...pairs(off)]){a=find(a);z=find(z);if(a!==z)parent.set(z,a)}return find};
  let find=nets(locked);
  if(sources.length!==1){unsupported.push('Exactly one breaker panel is required');return {issues,unsupported,loads,halves:{},dim,circuits,faults,sounding,groups:[],joined:[],short:false}}
  const net=(p,t)=>find(key(p.id,t)),src=sources[0],hots=hotsOf(src),gfcis=b.parts.filter(p=>p.type==='gfci'&&isOn(p));
@@ -31,7 +33,7 @@ function evaluate(b,states={},energized=b.power&&!b.tripped&&!b.breakerOpen,wire
  for(const r of b.routes)for(const c of r.cores){
    const a=committed(b,r,c,'a'),z=committed(b,r,c,'z');if(c.color==='Green'&&a&&z&&find(a)!==g)issues.push(r.a+' → '+r.z+' · grounding conductor outside ground net');
  }
- for(const p of b.parts){if(TYPES[p.type].includes('G')&&net(p,'G')!==g&&!isIdle(b,p))issues.push(p.id+' · open equipment ground');
+ for(const p of b.parts){if(postsOf(p).includes('G')&&net(p,'G')!==g&&!isIdle(b,p)&&(p.type!=='jbox'||partEnds(b,p.id).length))issues.push(p.id+' · open equipment ground');
  if(!isLoad(p))continue;
  if(locked.has(p.id)){issues.push(p.id+' · power is on the LOAD terminals, so it will not set. Move it to LINE');loads[p.id]=false;continue}
  // A half-switched receptacle: `loads` is its top half, the one its switch works. `halves` has both.
@@ -154,15 +156,17 @@ const breakerTooBig=b=>{const r=rulesOf(b);return !r.auto&&r.amps>15};
 // Space used in a box, in cubic inches: 2 for each insulated 14 AWG wire, for up to four grounds together
 // (and a quarter of that for each extra one), and twice for a switch or receptacle.
 const boxSpace=(p,wires,grounds)=>2*(wires+(grounds?1+Math.max(0,grounds-4)/4:0)+(isSwitch(p)||isOutlet(p)?2:0));
+// The grounds in a box. With BX there is also the copper wire that grounds the device to its box.
+const groundsAt=(b,id,ends=partEnds(b,id))=>ends.filter(e=>e.c.color==='Green').length+(b.routes.some(r=>r.bx&&(r.a===id||r.z===id))?1:0);
 const boxLimit=(b,p)=>['panel','splice','disconnect'].includes(p.type)?Infinity:!rulesOf(b).fill?Infinity:rulesOf(b)[['light','jbox','smoke'].includes(p.type)?'octagonBox':'gangBox'];
 function checkRules(b,circuits=validate(b).circuits){
  const r=rulesOf(b),out=[],most=circuitVA(b);
- if(breakerTooBig(b))out.push('14/2 and 14/3 Romex need a breaker of 15 A or less');
+ if(breakerTooBig(b))out.push('14 gauge cable needs a breaker of 15 A or less');
  for(const c of CIRCUITS){const on=b.parts.filter(p=>circuits[p.id]===c),va=on.reduce((n,p)=>n+loadVA(b,p),0);
   if(va>most)out.push(c+' · '+va+' VA is over the '+most+' VA limit');
   if(r.outlets&&on.length>r.outlets)out.push(c+' · '+on.length+' loads, limit '+r.outlets);
   if(r.separate&&mixedKinds(on))out.push(c+' · lights and receptacles must be on separate circuits')}
- for(const p of b.parts){const ends=partEnds(b,p.id),green=ends.filter(e=>e.c.color==='Green').length,use=boxSpace(p,ends.length-green,green),max=boxLimit(b,p);if(ends.length&&use>max+1e-9)out.push(p.id+' · box is over full, '+use+' of '+max+' cubic inches')}
+ for(const p of b.parts){const ends=partEnds(b,p.id),green=ends.filter(e=>e.c.color==='Green').length,use=boxSpace(p,ends.length-green,groundsAt(b,p.id,ends)),max=boxLimit(b,p);if(ends.length&&use>max+1e-9)out.push(p.id+' · box is over full, '+use+' of '+max+' cubic inches')}
  return out
 }
 

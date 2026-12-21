@@ -4,15 +4,16 @@ function schematic(b) {
   const nodes=new Map(b.parts.map((p,i)=>[p.id,{p,x:40+(i%columns)*spacing,y:45+Math.floor(i/columns)*row}]));
   const height=Math.max(b.height,Math.ceil(nodes.size/columns)*row+30);
   const terminalY=(node,t)=>node.y+33+terminalsOf(node.p).indexOf(t)*16;
-  const color={Black:'#293332',White:'#747b82',Red:'#a73d30',Green:'#367552'};
+  const color={Black:'#293332',White:'#747b82',Red:'#a73d30',Green:'#367552',Blue:'#2f6fc4',Armor:'#8b9796'};
   let lines='',devices='';
   b.routes.forEach((r,i)=>{
     const a=nodes.get(r.a),z=nodes.get(r.z);
-    r.cores.forEach((c,j)=>{
+    const armor=r.bx&&[r.a,r.z].every(id=>postsOf(partOf(b,id)).includes('G'))?[{color:'Armor',a:'G',z:'G'}]:[];
+    [...r.cores,...armor].forEach((c,j)=>{
       if(!committed(b,r,c,'a')||!committed(b,r,c,'z'))return;
       const x=a.x+blockWidth,end=z.x,y=terminalY(a,c.a),ey=terminalY(z,c.z);
       const lane=15+((i*3+j)%9)*3,track=Math.max(a.y,z.y)+row-70+((i+j)%10)*4;
-      lines+=`<path data-route="${esc(r.id)}" d="M${x} ${y}h${lane}V${track}H${end-lane}V${ey}H${end}" fill="none" stroke="${color[c.color]}" stroke-width="2" />`;
+      lines+=`<path data-route="${esc(r.id)}" d="M${x} ${y}h${lane}V${track}H${end-lane}V${ey}H${end}" fill="none" stroke="${color[c.color]}" stroke-width="2"${c.color==='Armor'?' stroke-dasharray="6 4"':''} />`;
     });
   });
   for(const {p,x,y} of nodes.values()){

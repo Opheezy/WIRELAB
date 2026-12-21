@@ -9,7 +9,7 @@ Open `index.html` in a modern desktop browser, or run `node serve.mjs` in this f
 ## First exercise
 
 1. Open the upper-left workshop menu and choose **Guided practice**, then **First circuit**. The assignment is to control L1 with S1.
-2. Select **Cable**, choose 14/2 or 14/3 Romex, tap a source component, tap optional bends, then tap the destination. A newly routed cable has open ends. Single conductors are there for sandbox experiments.
+2. Select **Cable**, choose a Romex or BX cable, tap a source component, tap optional bends, then tap the destination. A newly routed cable has open ends. Single conductors are there for sandbox experiments.
 3. Tap a component, choose **Wire and splice by hand**, then drag each bare end onto its terminal. Do the same at the other end of the cable. Multiple ends on a splice terminal share one net.
 4. Tap **Guide** for the next suggested connection. Use **Test** to grade the current board. Turn on simulated power, then tap S1 on the wall to operate it. With power off, tapping S1 opens its inspector.
 5. For a worked example, use **Solver**. Specify a controller for each load, generate the proposal, reveal its routes and terminal assignments, and open a powered copy. Switch the copy between Physical wall, Cable routing, Connections and Schematic. Undo on the copy restores the previous wiring. The original remains in Saved projects.
@@ -37,6 +37,14 @@ You can tap one end and then another instead of dragging. A seated cap locks its
 On your own wall, set a load's control to **From several places** in Solver and pick the switches. Test then checks that every flip of any switch changes the light.
 
 Cables are named as on the jacket: 14/2 Romex has black and white, 14/3 adds red, and both include a ground, drawn green.
+
+## BX
+
+BX is armored cable, wired here the way the shop does it. **BX 14/2** has black and white, **14/3** adds red, and **14/4** adds blue. There is no ground wire inside: the armor joins one box to the next, and a copper wire grounds each device to its box. Cable that touches the panel or a disconnect gets a green ground inside automatically, and Test fails a board that lacks it. Bushings, connectors and the copper wire from each device to its box are put on for you. A junction box shows a **Box ground** screw once BX runs to it.
+
+Pick Romex or BX under **Wire it with** in Circuit solver, or on the shop plan. The shop plan holds BX to the same clean-wiring rules as Romex, and can use 14/4 to carry two travelers with a hot and a neutral. If the cables on the wall are the other kind, a plan replaces them. Walls that mix both can be wired by hand, but a plan uses one.
+
+Whether armor alone may serve as the ground on a real job depends on the type of cable and the local code. Ask your instructor. WireLab does not check it.
 
 ## GFCI receptacles and disconnects
 
@@ -111,7 +119,7 @@ It decides in this order: electrical correctness, switch behavior, fewest home r
 
 A panel can have up to three branch circuits. Open the panel to change the number by hand. Test fails a board that joins two circuits, borrows a neutral from another circuit, or puts a load on the wrong one. All circuits share one main control and trip together.
 
-Solver solutions use only 14/2 and 14/3 Romex. Test lists any other wiring as a note that does not affect the grade.
+Solver solutions use only whole Romex or BX cables. Test lists any other wiring as a note that does not affect the grade.
 
 ## Changing a finished wall
 
@@ -162,7 +170,7 @@ One idealized source has separate line, neutral and equipment-ground reference t
 
 The solver handles always-powered loads, groups controlled by one single-pole switch, and groups controlled by two 3-way switches with any 4-way switches between them. It generates terminal-level connections for a new board copy, then grades the result through the same validator as manual wiring. Validation evaluates every combination of up to eight switches. On a wall with more, each group gets every combination of its own switches with the others off and then on. It checks each assigned load, loose ends, grounding, polarity and shorts. A test evaluates hypothetical energized operation even when the main control is off. The physical preview uses the actual power and breaker states.
 
-Each splice in a junction box is its own net and joins wires only while its cap is seated. The box itself joins nothing, and bonding of a metal box is not modeled. Cap wire counts are practice values, not manufacturer ratings. Romex names set the wires in a cable. Gauge and ampacity are not checked. The solver can route through junction boxes. Box fill is a planning estimate from the board rules, shown in Test as a note. Knockout counts are not checked.
+Each splice in a junction box is its own net and joins wires only while its cap is seated. With Romex the box itself joins nothing, and bonding of a metal box is not modeled. With BX the box is part of the ground path. Cap wire counts are practice values, not manufacturer ratings. Romex names set the wires in a cable. Gauge and ampacity are not checked. The solver can route through junction boxes. Box fill is a planning estimate from the board rules, shown in Test as a note. Knockout counts are not checked.
 
 The model excludes measured current (X-ray shows an estimate from planning loads), impedance, voltage drop, series-load behavior, overload trips, separate breaker trips, multiwire branch circuits, arc-fault protection, GFCI breakers, two-pole and fused disconnects, GFCI behavior on an open neutral, split duplex devices, conduit capacity, terminal capacity, wire sizing and code compliance. The schematic is a terminal connection drawing. Its conductor paths may overlap. Two cables may land on one terminal, where a real device might need a pigtail. Only one source is supported. Fully wired custom splice networks can be tested manually. Custom constraints and free-text blueprint interpretation are outside the solver.
 

@@ -1,4 +1,4 @@
-// Plans a board the way an electrician would, using only 14/2 and 14/3 Romex.
+// Plans a board the way an electrician would, using only 14/2 and 14/3, in Romex or BX.
 //  1. Loads that share control are kept together, and every unit is given a branch circuit.
 //  2. On each circuit, boxes with constant hot, neutral and ground form one network. Power comes from the panel once
 //     and is passed on from box to box. Switched wires and travelers are separate networks and never feed others.
@@ -12,19 +12,20 @@ const HOME_RUN=1e5,OVERFULL=1e7,LINKED=1e9,NEW_CABLE=600;
 // Cables already on the wall, while a change to a finished wall is being planned. Using one again is nearly free, so
 // the plan keeps what it can.
 let held=null;
-const pairOf=(u,v,kind)=>[u,v].sort().join()+kind,isHeld=(p,q,kind='14/2')=>!!held?.has(pairOf(p.id,q.id,kind));
+const pairOf=(u,v,kind)=>[u,v].sort().join()+cableSize(kind),isHeld=(p,q,kind='14/2')=>!!held?.has(pairOf(p.id,q.id,kind));
 const lay=(p,q,kind='14/2',turn=30)=>!held?apart(p,q,turn):isHeld(p,q,kind)?1:apart(p,q,turn)+NEW_CABLE;
 // `from` is the wall to build on and `was` is the circuit each of its loads is on now.
 function solve(original,{from,was={}}={}){
- held=from?new Set(from.routes.map(r=>pairOf(r.a,r.z,cableKind(r)))):null;
+ held=from?new Set(from.routes.filter(r=>!!r.bx===(methodOf(original)==='bx')).map(r=>pairOf(r.a,r.z,cableKind(r)))):null;
  try{return planWall(original,was)}finally{held=null}
 }
 const stop=m=>{throw Error(m)};
 function planWall(original,was){
  const b=clone(original),panels=b.parts.filter(p=>p.type==='panel');if(panels.length!==1)throw Error('Place exactly one breaker panel.');
  if(b.parts.some(p=>p.type==='splice'))throw Error('Automatic routing supports boards without custom splices.');
- if(breakerTooBig(b))throw Error('14/2 and 14/3 Romex need a breaker of 15 A or less. Change it in Circuits and rules.');
- b.routes=[];b.power=b.tripped=b.breakerOpen=false;for(const p of b.parts){if(p.splices)p.splices=[];if(p.type==='jbox')p.open=false;if(['gfci','disconnect'].includes(p.type))p.on=true;if(isAlarm(p))p.on=false}
+ if(breakerTooBig(b))throw Error('14 gauge cable needs a breaker of 15 A or less. Change it in Circuits and rules.');
+ if(methodOf(b)==='bx')b.method='bx';
+ b.routes=[];b.power=b.tripped=b.breakerOpen=false;for(const p of b.parts){if(p.splices)p.splices=[];if(p.type==='jbox'){p.open=false;delete p.screw}if(['gfci','disconnect'].includes(p.type))p.on=true;if(isAlarm(p))p.on=false}
  const units=powerUnits(b);const shared=shareSupplies(b,units);for(const c of shared)if(held&&!c.want){const on=new Set(c.loads.map(id=>was[id]).filter(Boolean));if(on.size===1)c.want=[...on][0]}assignCircuits(b,shared);for(const c of shared)for(const u of c.members)u.circuit=c.circuit;
  const most=Math.max(panels[0].circuits||1,...units.map(u=>CIRCUITS.indexOf(u.circuit)+1));if(most>1)panels[0].circuits=most;
  const plans=planOptions(b,units).map(plan=>{const w=buildPlan(b,plan);const fresh=r=>!held?.has(pairOf(r.a,r.z,cableKind(r)));return {w,score:homeRuns(w).filter(fresh).length*HOME_RUN+runScore(w)+(held?NEW_CABLE*w.routes.filter(fresh).length:0)}}).sort((m,n)=>m.score-n.score);
@@ -157,7 +158,7 @@ function buildPlan(original,{trees}){
  const hot=(p,circuit)=>({panel:HOTS[CIRCUITS.indexOf(circuit)],light:'L',socket:'L',fullsw:'L',halfhot:'L',gfci:'L',smoke:'L',switch:'A',dimmer:'A',photocell:'A',switch3:'C',switch4:'A1',disconnect:'A'})[p.type],white=p=>noNeutral(p)?'':'N';
  function run(u,v,kind,wires){
   if(b.exercise==='junction-box'&&at(u).type==='jbox')return run(v,u,kind,Object.fromEntries(Object.entries(wires).map(([c,[x,y,net]])=>[c,[y,x,net]])));
-  const r=cable(b,u,v,[],CABLES[kind]);wires={White:[white(at(u)),white(at(v)),'neutral'],Green:['G','G','ground'],...wires};
+  const r=cable(b,u,v,[],kindFor(b,u,v,kind));wires={White:[white(at(u)),white(at(v)),'neutral'],Green:['G','G','ground'],...wires};
   for(const c of r.cores){const [x,y,net]=wires[c.color];for(const [k,id,t] of [['a',u,x],['z',v,y]])if(at(id).type==='jbox'){const nets=joins.get(id)||new Map();joins.set(id,nets);nets.set(net,[...(nets.get(net)||[]),{c,k}])}else c[k]=t}
  }
  const walk=(t,visit)=>{const seen=new Set([t.root]),line=[t.root];for(const u of line)for(const v of t.edges.map(([x,y])=>x===u?y:y===u?x:null).filter(v=>v&&!seen.has(v)).sort((m,n)=>apart(at(u),at(m))-apart(at(u),at(n)))){seen.add(v);line.push(v);visit(u,v)}};
@@ -172,12 +173,12 @@ function buildPlan(original,{trees}){
  // A half-switched receptacle fed constant and switched power from the same box gets one 14/3: black to the bottom,
  // red to the top, and one white.
  for(const h of b.parts.filter(p=>p.type==='halfhot')){
-  const far=r=>r.a===h.id?r.z:r.a,two=k=>b.routes.filter(r=>cableKind(r)==='14/2'&&[r.a,r.z].includes(h.id)&&at(far(r)).type!=='jbox'&&r.cores.some(c=>c.color==='Black'&&c[r.a===h.id?'a':'z']===k));
+  const far=r=>r.a===h.id?r.z:r.a,two=k=>b.routes.filter(r=>cableSize(cableKind(r))==='14/2'&&[r.a,r.z].includes(h.id)&&at(far(r)).type!=='jbox'&&r.cores.some(c=>c.color==='Black'&&c[r.a===h.id?'a':'z']===k));
   const leg=two('S')[0],feed=leg&&two('L').find(r=>far(r)===far(leg));if(!feed)continue;
-  const end=(r,color,k)=>r.cores.find(c=>c.color===color)[k],side=(r,id)=>r.a===id?'a':'z',r=cable(b,h.id,far(feed),[],CABLES['14/3']);
+  const end=(r,color,k)=>r.cores.find(c=>c.color===color)[k],side=(r,id)=>r.a===id?'a':'z',r=cable(b,h.id,far(feed),[],kindFor(b,h.id,far(feed),'14/3'));
   for(const c of r.cores){const [src,color]=c.color==='Red'?[leg,'Black']:[feed,c.color];c.a=end(src,color,side(src,h.id));c.z=end(src,color,side(src,far(feed)))}
   b.routes=b.routes.filter(x=>x!==feed&&x!==leg)}
- for(const [id,nets] of joins)for(const ends of nets.values())capTogether(at(id),ends);
+ for(const [id,nets] of joins)for(const [net,ends] of nets)if(net==='ground'&&at(id).screw)ends.forEach(e=>e.c[e.k]='G');else capTogether(at(id),ends);
  // Switches and disconnects have no neutral terminal. Whites passing through are capped together, and a single one is capped off.
  for(const s of b.parts.filter(noNeutral)){const whites=partEnds(b,s.id).filter(e=>e.c.color==='White');if(whites.length)capTogether(s,whites)}
  return b

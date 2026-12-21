@@ -130,7 +130,7 @@ function diagnose(b,read=readWall(b)){
  if(panels.length===1&&!joints.length&&b.parts.some(isLoad)){
   const c=clone(b),bad=new Set(out.flatMap(p=>p.code==='missing'?p.parts:['mix','conflict'].includes(p.code)?groups.filter(g=>g.ids.some(id=>p.parts.includes(id))).flatMap(g=>g.loads):[]));
   for(const id of bad){c.requirements[id]='always';if(isSwitchedOutlet(partOf(c,id)))partOf(c,id).type='socket'}
-  const found=[],no=m=>found.push(m);if(breakerTooBig(b))no('14/2 and 14/3 Romex need a breaker of 15 A or less. Change it in Circuits and rules.');
+  const found=[],no=m=>found.push(m);if(breakerTooBig(b))no('14 gauge cable needs a breaker of 15 A or less. Change it in Circuits and rules.');
   try{const units=powerUnits(c,no),shares=shareSupplies(c,units,no);if(!found.length)assignCircuits(c,shares)}catch(e){no(e.message)}
   for(const m of new Set(found)){const gfci=/needs GFCI protection\. Place a GFCI/.test(m);add1(gfci?'gfci':'supply',[],m,'','')}}
  return out
@@ -164,11 +164,15 @@ function repairs(b,problems,read){
 function bareNets(b){
  const parent=new Map(),find=k=>{while(parent.has(k))k=parent.get(k);return k};
  for(const r of b.routes)for(const c of r.cores){const a=committed(b,r,c,'a'),z=committed(b,r,c,'z');if(!a||!z)continue;const x=find(a),y=find(z);if(x!==y)parent.set(y,x)}
+ for(const {a,z} of bondsOf(b)){const x=find(a),y=find(z);if(x!==y)parent.set(y,x)}
  return find
 }
+// Wiring on the wall that is not the kind chosen for it.
+const wrongMethod=b=>b.routes.some(r=>!!r.bx!==(methodOf(b)==='bx'));
 // Adds new parts to the wiring in place, leaving every other cable and connection alone. Throws when that cannot work.
 function patchWall(target,old,read,was){
  const w=clone(target),at=id=>partOf(w,id),src=w.parts.find(p=>p.type==='panel'),circ={...was},most=circuitVA(w),r=rulesOf(w);
+ if(w.method&&wrongMethod(w))stop('The cables change to '+(w.method==='bx'?'BX':'Romex'));
  Object.assign(w,{power:false,tripped:false,breakerOpen:false});for(const p of w.parts){if(['gfci','disconnect'].includes(p.type))p.on=true;if(isAlarm(p))p.on=false}
  for(const p of w.parts)if(isWired(w,p.id)&&partOf(old,p.id).type!==p.type&&p.type!=='gfci')stop(p.id+' changes type');
  const hotOf=p=>({switch:'A',dimmer:'A',photocell:'A',switch3:'C',switch4:'A1'})[p.type]||'L',fresh=id=>!isWired(w,id);
@@ -176,8 +180,8 @@ function patchWall(target,old,read,was){
   if(node==='cap'){const taped=tapedWhites(w),s=splicesOf(p).find(s=>partEnds(w,p.id).some(e=>e.c!==c&&!taped.has(e.r.id+':'+e.c.id)&&e.c.color==='White'&&e.c[e.k]===s.id));if(!s)return capTogether(p,[{c,k}]);node=s.id}
   c[k]=node;const s=splicesOf(p).find(s=>s.id===node);if(!s)return;
   const n=partEnds(w,p.id).filter(e=>e.c[e.k]===node).length;s.cap=Object.keys(CAPS).find(x=>CAPS[x].max>=n)||stop(p.id+' has no room under a cap');if(n>1)delete s.spare}
- function run(p,q,kind,from,to){const x=cable(w,p.id,q.id,[],CABLES[kind]);for(const c of x.cores){land(p,c,'a',from[c.color]);land(q,c,'z',to[c.color])}return x}
- const room=(p,wires)=>{const e=partEnds(w,p.id),g=e.filter(x=>x.c.color==='Green').length;return (p===src||w.routes.filter(x=>x.a===p.id||x.z===p.id).length<holesOf(p).length)&&boxSpace(p,e.length-g+wires,g+1)<=boxLimit(w,p)+1e-9};
+ function run(p,q,kind,from,to){const x=cable(w,p.id,q.id,[],kindFor(w,p.id,q.id,kind));for(const c of x.cores){land(p,c,'a',from[c.color]);land(q,c,'z',to[c.color])}return x}
+ const room=(p,wires)=>{const e=partEnds(w,p.id),g=e.filter(x=>x.c.color==='Green').length;return (p===src||w.routes.filter(x=>x.a===p.id||x.z===p.id).length<holesOf(p).length)&&boxSpace(p,e.length-g+wires,groundsAt(w,p.id,e)+1)<=boxLimit(w,p)+1e-9};
  // Can these loads join this circuit under the board rules?
  const allowed=(circuit,ids)=>{const on=w.parts.filter(p=>circ[p.id]===circuit&&!ids.includes(p.id)),all=[...on,...ids.map(at)],want=ids.map(id=>w.circuits?.[id]).filter(Boolean);
   return all.reduce((n,p)=>n+loadVA(w,p),0)<=most&&(!r.outlets||all.length<=r.outlets)&&(!r.separate||!mixedKinds(all))&&want.every(x=>x==='own'?!on.length:x===circuit)&&!on.some(p=>w.circuits?.[p.id]==='own')};
@@ -225,7 +229,7 @@ function patchWall(target,old,read,was){
  // Opens one traveler cable and runs it through the new 4-ways instead.
  function insert(had,more){
   if(had.length<2||!more.every(id=>fresh(id)&&at(id).type==='switch4'))stop('The switches need rewiring');
-  const pass=(x,k)=>x.cores.filter(c=>['Black','Red'].includes(c.color)).every(c=>/^[TAB][12]$/.test(c[k])),spots=w.routes.filter(x=>had.includes(x.a)&&had.includes(x.z)&&cableKind(x)==='14/3'&&pass(x,'a')&&pass(x,'z'));
+  const pass=(x,k)=>x.cores.filter(c=>['Black','Red'].includes(c.color)).every(c=>/^[TAB][12]$/.test(c[k])),spots=w.routes.filter(x=>had.includes(x.a)&&had.includes(x.z)&&cableSize(cableKind(x))==='14/3'&&pass(x,'a')&&pass(x,'z'));
   let best=null;
   for(const x of spots){const walk=(here,left,path,cost)=>{if(best&&cost>=best.cost)return;if(!left.length){cost+=apart(at(here),at(x.z));if(!best||cost<best.cost)best={x,path,cost};return}
     for(const id of [...left].sort((m,n)=>apart(at(here),at(m))-apart(at(here),at(n))).slice(0,left.length>5?2:9))walk(id,left.filter(v=>v!==id),[...path,id],cost+apart(at(here),at(id)))};walk(x.a,more,[],-apart(at(x.a),at(x.z)))}

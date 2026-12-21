@@ -6,7 +6,7 @@ const FAULT_AMPS=60;
 
 // --- Electricity. Positive flow means electrons move from a conductor's `a` end to its `z` end.
 function xrayFlow(b,{outlets=true,fault=''}={}){
- const state=evaluate(b),src=b.parts.find(p=>p.type==='panel'),out={on:false,amps:{},works:{},supply:{},role:{},live:{},fault:null,state};
+ const state=evaluate(b),src=b.parts.find(p=>p.type==='panel'),out={on:false,armor:b.routes.some(r=>r.bx),amps:{},works:{},supply:{},role:{},live:{},fault:null,state};
  if(b.parts.filter(p=>p.type==='panel').length!==1)return out;
  const wires=[],nodeOf={};
  for(const r of b.routes)for(const c of r.cores){
@@ -14,7 +14,9 @@ function xrayFlow(b,{outlets=true,fault=''}={}){
   if(a&&z)wires.push({id,a,z,g:100/(40+Math.abs(p.x-q.x)+Math.abs(p.y-q.y))})}
  const joins=state.joined.map(([a,z])=>({id:'in:'+a+'|'+z,a,z,g:200}));
  const union=list=>{const up=new Map(),find=k=>{while(up.has(k))k=up.get(k);return k};for(const {a,z} of list){const x=find(a),y=find(z);if(x!==y)up.set(y,x)}return find};
- const alone=union(wires),find=union([...wires,...joins]),at=(p,t)=>key(p.id,t),hots=hotsOf(src);
+ // BX armor and box screws are ground paths as well.
+ const bonds=bondsOf(b).map(x=>({...x,g:1}));
+ const alone=union([...wires,...bonds]),find=union([...wires,...joins,...bonds]),at=(p,t)=>key(p.id,t),hots=hotsOf(src);
  out.on=!!(b.power&&!b.tripped&&!b.breakerOpen&&!state.short);
  // What each wire is for, judged with every switch contact open.
  const jobs=new Map(),job=(k,v)=>{k=alone(k);if(!jobs.has(k))jobs.set(k,v)};
@@ -37,7 +39,7 @@ function xrayFlow(b,{outlets=true,fault=''}={}){
  if(bad&&state.loads[fault]&&feed(bad)){const path=find(at(bad,'G'))===find(at(src,'G'));out.fault={id:fault,path,from:feed(bad)};
   if(path){put(at(src,feed(bad)),FAULT_AMPS);put(at(bad,'L'),-FAULT_AMPS);put(at(bad,'G'),FAULT_AMPS);put(at(src,'G'),-FAULT_AMPS)}}
  // Solve each connected piece as a resistor network, so parallel paths share the current.
- const edges=[...wires,...joins].filter(e=>e.a!==e.z),pieces=new Map();
+ const edges=[...wires,...joins,...bonds].filter(e=>e.a!==e.z),pieces=new Map();
  for(const e of edges){const k=find(e.a);pieces.set(k,[...(pieces.get(k)||[]),e])}
  for(const list of pieces.values()){
   const ids=[...new Set(list.flatMap(e=>[e.a,e.z]))];if(!ids.some(k=>push.get(k)))continue;
@@ -50,20 +52,20 @@ function xrayFlow(b,{outlets=true,fault=''}={}){
  return out
 }
 const ROLES={
- hot:{name:'Hot',color:['Black','Red'],does:'Brings power from the breaker. It is live whenever the breaker is on, even when nothing is running.'},
- switched:{name:'Switched hot',color:['Black','Red'],does:'Carries power from a switch to what it controls. It is live only while the switch connects it.'},
- traveler:{name:'Traveler',color:['Black','Red'],does:'One of a pair between 3-way or 4-way switches. Flipping a switch moves the power from one traveler to the other.'},
+ hot:{name:'Hot',color:['Black','Red','Blue'],does:'Brings power from the breaker. It is live whenever the breaker is on, even when nothing is running.'},
+ switched:{name:'Switched hot',color:['Black','Red','Blue'],does:'Carries power from a switch to what it controls. It is live only while the switch connects it.'},
+ traveler:{name:'Traveler',color:['Black','Red','Blue'],does:'One of a pair between 3-way or 4-way switches. Flipping a switch moves the power from one traveler to the other.'},
  neutral:{name:'Neutral',color:['White'],does:'The way back. Current that went out on the hot has to return to the panel, and this wire completes the loop.'},
  ground:{name:'Ground',color:['Green'],does:'The safety wire. It normally carries nothing. If a hot wire touches metal, it gives that current a quick path back so the breaker trips.'},
  signal:{name:'Alarm signal',color:['Red'],does:'Links the smoke alarms. When one senses smoke it signals on this wire, and the others sound too.'},
- none:{name:'Not connected',color:['Black','White','Red','Green'],does:'Not joined to anything that gives it a job yet.'}};
+ none:{name:'Not connected',color:COLORS,does:'Not joined to anything that gives it a job yet.'}};
 
 // --- Places inside a box, measured from its center before rotation.
 const INSIDE={
  light:{L:[-14,8],N:[14,8],G:[0,24]},socket:{L:[14,2],N:[-14,2],G:[0,31]},fullsw:{L:[14,2],N:[-14,2],G:[0,31]},halfhot:{S:[14,-16],L:[14,18],N:[-14,2],G:[0,31]},smoke:{L:[-15,-10],N:[15,-10],I:[-15,14],G:[15,14]},
  gfci:{L:[14,18],N:[-14,18],LH:[14,-18],LN:[-14,-18],G:[0,34]},switch:{A:[13,16],B:[13,-18],G:[-13,28]},dimmer:{A:[13,16],B:[13,-18],G:[-13,28]},photocell:{A:[13,16],B:[13,-18],N:[-13,-18],G:[-13,28]},
  switch3:{C:[13,16],T1:[-13,-18],T2:[13,-18],G:[-13,28]},switch4:{A1:[-13,-18],A2:[13,-18],B1:[-13,14],B2:[13,14],G:[0,34]},
- disconnect:{A:[12,-26],B:[12,20],G:[-16,34]},panel:{L:[-22,-28],L2:[-22,-6],L3:[-22,16],N:[22,-16],G:[22,24]},splice:{J:[0,0]}};
+ disconnect:{A:[12,-26],B:[12,20],G:[-16,34]},panel:{L:[-22,-28],L2:[-22,-6],L3:[-22,16],N:[22,-16],G:[22,24]},splice:{J:[0,0]},jbox:{G:[0,33]}};
 const BOX_CAPS=[[-15,-13],[15,-13],[-15,14],[15,14],[0,0],[0,-27],[0,28],[-28,0],[28,0]],DEVICE_CAPS=[[0,4],[0,-10],[0,16],[-8,-28],[8,-28]];
 function insideSpot(p,t){
  const s=splicesOf(p).find(s=>s.id===t),list=p.type==='jbox'?BOX_CAPS:DEVICE_CAPS,[x,y]=s?list[s.slot%list.length]:INSIDE[p.type]?.[t]||[0,0],a=p.angle*Math.PI/180;
@@ -128,7 +130,7 @@ function xrayLayer(b,flow,look){
   for(const s of splicesOf(p)){const [x,y]=S(s.id);works+=`<circle cx="${x}" cy="${y}" r="4.2" fill="${s.tight?capInk[s.cap]:'none'}" fill-opacity=".45" stroke="${s.tight?capInk[s.cap]:'#ffd36b'}" stroke-width="1" ${s.tight?'':'stroke-dasharray="2 1.500"'}/>`}
  }
  const taped=tapedWhites(b);for(const r of b.routes){const run=runs.get(r.id),xs=run.points.map(p=>p[0]),ys=run.points.map(p=>p[1]);if(!seen(Math.min(...xs)-50,Math.min(...ys)-50,Math.max(...xs)+50,Math.max(...ys)+50))continue;
-  const bed=runPath(run.points),wide=Math.max(6,r.cores.length*PITCH+1.5);cables+=`<path d="${bed}" stroke="#e7eadf" stroke-opacity=".5" stroke-width="${wide}"/>`;
+  const bed=runPath(run.points),wide=Math.max(6,r.cores.length*PITCH+1.5);cables+=r.bx?`<path d="${bed}" class="armorbed" stroke="${Math.abs(flow.amps['armor:'+r.id]||0)>FAULT_AMPS/2?'#ff5a3c':'#aebaba'}" stroke-opacity=".75" stroke-width="${wide+3}"/><path d="${bed}" stroke="#4d5b61" stroke-width="${wide}"/>`:`<path d="${bed}" stroke="#e7eadf" stroke-opacity=".5" stroke-width="${wide}"/>`;
   for(const c of r.cores){const id=r.id+':'+c.id,d=corePath(b,r,c,run),I=flow.amps[id]||0;
    cables+=`<g data-route="${esc(r.id)}" data-core="${c.id}">`+metal(d,I,look,{skin:WIRE[c.color],live:flow.live[id],fault:Math.abs(I)>FAULT_AMPS/2})+(look.skin>.01?`<path d="${d}" stroke="${WIRE[c.color]}" stroke-width="2.8" opacity="${look.skin.toFixed(2)}"/>`+(taped.has(id)?`<path class="tape" pathLength="100" d="${d}" stroke="#15191a" stroke-width="3.2" stroke-linecap="butt" stroke-dasharray="0 6 4 80 4 100" opacity="${look.skin.toFixed(2)}"/>`:''):'')+`<path d="${d}" stroke="transparent" stroke-width="${PITCH}"/></g>`;
    if(I&&!look.ac&&look.skin<.5)marks+=arrows(run.points,(r.cores.indexOf(c)-(r.cores.length-1)/2)*PITCH,I)}}
@@ -147,7 +149,7 @@ function xrayFocus(b,flow,from){
  return best.at
 }
 const XRAY_TEXT=(flow,stage,any)=>!any?'No cables yet. Wire this wall, or solve it, then come back to see inside.':
- flow.fault?(flow.fault.path?'Hot is touching metal at '+flow.fault.id+'. Green carries the surge back to the panel.':'Hot is touching metal at '+flow.fault.id+', and its ground is open. The metal stays live and the breaker never trips.'):
+ flow.fault?(flow.fault.path?'Hot is touching metal at '+flow.fault.id+'. '+(flow.armor?'The armor and the ground wire carry':'Green carries')+' the surge back to the panel.':'Hot is touching metal at '+flow.fault.id+', and its ground is open. The metal stays live and the breaker never trips.'):
  stage===0?'From the outside, every cable looks alike. Zoom in to see through it.':
  stage===1?'Black and red bring power. White takes it back. Green stands by for safety.'+(flow.on?'':' Power is off now.'):
  !flow.on?'Power is off. The electrons are still in the copper, but nothing is pushing them.':
@@ -193,7 +195,7 @@ function wireCard(r,c){
  dialog(c.color+' wire · '+role.name);const top=el('div','',body,'cablepick');el('i','',top,'core '+c.color);const t=el('span','',top);el('b',r.a+' → '+r.z,t);el('small',cableKind(r),t);
  el('h3','What it is for');el('p',role.does);el('h3','Right now');
  el('p',!flow.on?'Power is off. Nothing is pushing the electrons.':Math.abs(I)>1e-3?'Carrying about '+(Math.abs(I)<1?Math.abs(I).toFixed(2):Math.abs(I).toFixed(1))+' A. In this half of the AC cycle, electrons move from '+(I>0?r.a+' to '+r.z:r.z+' to '+r.a)+'.':live?'Live, with nothing flowing. Do not touch it: 120 V is waiting for any path, including you.':kind==='ground'?'Nothing is flowing, which is how it should be.':'No current.');
- el('h3','Why the color matters');el('p',tapedWhites(b).has(id)?'White usually means neutral. This one is a traveler, so it is marked with black tape to warn the next person that it can be live.':role.color.includes(c.color)?'Without its insulation this is plain copper, the same as every other wire here. '+({Black:'Black warns the next person that it can be live.',Red:'Red warns the next person that it can be live, and tells it apart from black.',White:'White tells the next person it is the return, not a feed.',Green:'Green tells the next person it is only for safety.'})[c.color]:'This '+c.color.toLowerCase()+' wire is doing the job of a '+role.name.toLowerCase()+'. It still works, because copper is copper, but the color now tells the next person something untrue.');
+ el('h3','Why the color matters');el('p',tapedWhites(b).has(id)?'White usually means neutral. This one is a traveler, so it is marked with black tape to warn the next person that it can be live.':role.color.includes(c.color)?'Without its insulation this is plain copper, the same as every other wire here. '+({Black:'Black warns the next person that it can be live.',Red:'Red warns the next person that it can be live, and tells it apart from black.',Blue:'Blue warns the next person that it can be live, and tells it apart from black and red.',White:'White tells the next person it is the return, not a feed.',Green:'Green tells the next person it is only for safety.'})[c.color]:'This '+c.color.toLowerCase()+' wire is doing the job of a '+role.name.toLowerCase()+'. It still works, because copper is copper, but the color now tells the next person something untrue.');
  if(kind==='ground')btn('Show a hot wire touching metal',()=>{sheet.close();showFault(r)},body,'gold');
  btn('Edit this cable',()=>inspectRoute(r))
 }
@@ -204,6 +206,6 @@ function cableCard(r){const flow=currentFlow();dialog(cableKind(r)+' · '+r.a+' 
 function showFault(r){
  const on=currentFlow().state.loads,near=[r.a,r.z].find(id=>on[id]),id=near||b.parts.find(p=>isLoad(p)&&on[p.id])?.id;if(!b.power||!id)return msg('Turn on power and a light first. Then this can show a fault.');
  dropGesture();XRAY.fault=id;const p=partOf(b,id),flow=currentFlow();xrayGo(2,[p.x,p.y]);clearTimeout(faultTimer);
- faultTimer=setTimeout(()=>{XRAY.fault='';if(xrayOn()){drawXray();msg(flow.fault?.path?'A real breaker trips in a split second here. Green gave the surge a way home.':'With no ground, nothing trips and '+id+' stays dangerous to touch.')}},7000)
+ faultTimer=setTimeout(()=>{XRAY.fault='';if(xrayOn()){drawXray();msg(flow.fault?.path?'A real breaker trips in a split second here. '+(flow.armor?'The armor and ground':'Green')+' gave the surge a way home.':'With no ground, nothing trips and '+id+' stays dangerous to touch.')}},7000)
 }
 function toggleXray(){$('view').value=xrayOn()?'Physical wall':'X-ray';$('view').onchange()}

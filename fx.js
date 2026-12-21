@@ -125,7 +125,7 @@ const fx=(()=>{
   const holes=o?holesOf(o).map(h=>h.k===r.toHole?`<circle cx="${h.x}" cy="${h.y}" r="11" fill="#5ee08f" stroke="#fff" stroke-width="3"/>`:`<circle cx="${h.x}" cy="${h.y}" r="6" fill="#fff8" stroke="#1f9a55" stroke-width="2"/>`).join(''):'';
   r.g.innerHTML=(box?`<rect x="${t[0]-box.w-9}" y="${t[1]-box.h-9}" width="${2*box.w+18}" height="${2*box.h+18}" rx="10" fill="#5ee08f22" stroke="#5ee08f" stroke-width="3" stroke-dasharray="7 5" class="aimed"/>`+holes:'')
    +`<circle cx="${s[0]}" cy="${s[1]}" r="13" fill="none" stroke="#f0bb62" stroke-width="3" opacity=".8"/>`
-   +line('#0004',15,' transform="translate(2,5)"')+(single?line('#2c3233',6)+line(WIRE[wireKind]||'#303637',4):line('#3d4243',10)+line('#f3efe0',7)+(kind==='14/3'?line('#c8402f',2):''))
+   +line('#0004',15,' transform="translate(2,5)"')+(single?line('#2c3233',6)+line(WIRE[wireKind]||'#303637',4):isBX(kind)?armorArt(d):line('#3d4243',10)+line('#f3efe0',7)+(kind==='14/3'?line('#c8402f',2):''))
    +`<circle cx="${r.end[0]}" cy="${r.end[1]}" r="6" fill="#d98a3d" stroke="#7a4a1c" stroke-width="1.5"/>`}
  // Let go on another box: the cable is laid for real by the same code as tapping, and the drawn one goes away.
  function ropeLand(){if(!rope)return;rope.g?.remove();const s=rope.target&&spotOf(rope.target,rope.toHole);rope=null;if(s){sparks(s[0],s[1],10,['#a8ffcb','#5ee08f','#fff'])}}

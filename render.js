@@ -47,17 +47,20 @@ return plate+(t.startsWith('switch')?`${screw(0,-29)+screw(0,27)}<rect x="-10" y
 const mini=(t,p)=>`<svg viewBox="-54 -80 108 160" aria-hidden="true">${art(t,false,p)}</svg>`;
 const partEntries=(b,p)=>b.routes.flatMap(r=>['a','z'].filter(k=>r[k]===p.id).map(k=>({r,k,entry:cableEntry(b,r,k)})));
 // 14/3 carries a red stripe so it stands apart from 14/2 at a glance.
-const JACKET={'14/2':'#f3efe0','14/3':'#f3efe0'},WIRE={Black:'#303637',White:'#fff6e8',Green:'#327454',Red:'#b8452f'};
+const JACKET={'14/2':'#f3efe0','14/3':'#f3efe0'},WIRE={Black:'#303637',White:'#fff6e8',Green:'#327454',Red:'#b8452f',Blue:'#2f6fc4'};
+// BX is drawn as bare metal armor, wound in a spiral.
+const armorArt=(d,x='')=>[['#434c4e',10.5,''],['#c3cac9',8,''],['#7f8a8c',8,' stroke-dasharray="2 3.500" stroke-linecap="butt"']].map(([c,w,s])=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"${s}${x}/>`).join('');
 function cableArt(d,r){
  const kind=cableKind(r),one=r.cores.length===1,line=(c,w)=>`<path d="${d}" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"/>`;
+ if(r.bx)return line('#8a6a45',13)+armorArt(d);
  return line('#8a6a45',13)+(one?line('#2c3233',5.5)+line(WIRE[r.cores[0].color],3.5):line('#3d4243',9)+line(JACKET[kind]||'#c9c7ba',6.5)+(kind==='14/3'?line('#c8402f',1.8):''))
 }
 // The label goes on the longest straight stretch, where no other cable crosses under it.
 function cableTag(points,r,others){
- let best=null;for(let i=1;i<points.length;i++){const [a,z]=[points[i-1],points[i]],l=Math.abs(a[0]-z[0])+Math.abs(a[1]-z[1]);const up=a[0]===z[0];if(l<62)continue;
-  for(const f of [.5,.35,.65,.22,.78]){if(l*Math.min(f,1-f)<24)continue;const x=a[0]+(z[0]-a[0])*f,y=a[1]+(z[1]-a[1])*f,w=up?14:22,h=up?22:14;
+ const t=cableKind(r),name=t.replace(GROUNDED,''),half=isBX(name)?23:15;let best=null;for(let i=1;i<points.length;i++){const [a,z]=[points[i-1],points[i]],l=Math.abs(a[0]-z[0])+Math.abs(a[1]-z[1]);const up=a[0]===z[0];if(l<2*half+32)continue;
+  for(const f of [.5,.35,.65,.22,.78]){if(l*Math.min(f,1-f)<half+9)continue;const x=a[0]+(z[0]-a[0])*f,y=a[1]+(z[1]-a[1])*f,w=up?14:half+7,h=up?half+7:14;
    const clear=!others.some(o=>o.some((q,n)=>n&&Math.min(q[0],o[n-1][0])<x+w&&Math.max(q[0],o[n-1][0])>x-w&&Math.min(q[1],o[n-1][1])<y+h&&Math.max(q[1],o[n-1][1])>y-h)),score=l+(clear?1e4:0)-Math.abs(f-.5);if(!best||score>best.score)best={score,x,y,up}}}
- const t=cableKind(r);return best&&CABLES[t]?`<g transform="translate(${best.x},${best.y})${best.up?' rotate(-90)':''}"><rect x="-15" y="-7" width="30" height="14" rx="4" fill="${t==='14/3'?'#9d3325':'#2c3539'}"/><text y="3.5" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">${t}</text></g>`:''
+ return best&&CABLES[t]?`<g transform="translate(${best.x},${best.y})${best.up?' rotate(-90)':''}"><rect x="${-half}" y="-7" width="${2*half}" height="14" rx="4" fill="${({'14/3':'#9d3325','14/4':'#23539a'})[cableSize(t)]||'#2c3539'}"/><text y="3.5" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">${name}</text></g>`:''
 }
 // `xray` carries how solid the covers are and what to draw beneath them.
 function renderWall(b,view,selected,xray){if(view==='Schematic')return schematic(b);let state=evaluate(b);

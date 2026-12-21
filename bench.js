@@ -1,7 +1,7 @@
 // The close-up bench: grab conductor ends, land them on terminals, gather splices and twist caps.
 // Gestures only move pictures. The board changes once, through edit(), when a gesture completes.
 const bench=$('bench'),stage=$('stage'),tray=$('traybody');
-const INK={Black:'#171c1e',White:'#f4f1e6',Green:'#2f9b5f',Red:'#d1452f'};
+const INK={Black:'#171c1e',White:'#f4f1e6',Green:'#2f9b5f',Red:'#d1452f',Blue:'#3b7fd4'};
 const TURN=Math.PI*1.5,REACH=42,LIFT=48,MIN_STAGE=400;
 let benchId='',pick=null,drag=null,twist=null,view=null,noteText='',noteTimer=0,seated='';
 const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -23,7 +23,7 @@ $('benchback').onclick=()=>{if(isBox())msg('The lid on '+benchId+' is still off.
 $('benchlid').onclick=()=>isBox()?closeLid(benchId):closeBench();
 
 function say(text){noteText=text;clearTimeout(noteTimer);noteTimer=setTimeout(()=>{noteText='';if(bench.open&&!drag&&!twist)renderNote()},5000);renderNote()}
-function renderNote(){const s=coachStep();$('note').textContent=noteText||(s?s.text:isBox()?'Drag one bare end onto another to start a splice.':canSplice()?'Drag a bare end onto a terminal, or onto another bare end to cap them together.':'Drag a bare end onto a terminal.')}
+function renderNote(){const s=coachStep();$('note').textContent=noteText||(s?s.text:isBox()?'Drag one bare end onto another to start a splice.'+(partOf(b,benchId).screw&&partEnds(b,benchId).some(e=>e.c.color==='Green'&&!e.c[e.k])?' A green ground goes on Box ground.':''):canSplice()?'Drag a bare end onto a terminal, or onto another bare end to cap them together.':'Drag a bare end onto a terminal.')}
 function attempt(fn,done){try{edit(fn);if(done)say(tripText||done);return true}catch(e){draw();say(e.message);return false}}
 
 // --- Layout. One stage unit is one CSS pixel unless the stage is very short.
@@ -109,12 +109,16 @@ function renderBench(){
   const jacket=flat?`<rect x="${s<0?-4:W-T-12}" y="${c.y-12}" width="${T+16}" height="24" rx="4"/>`:`<rect x="${c.x-14}" y="${s<0?-4:H-T-12}" width="28" height="${T+16}" rx="4"/>`;
   const label=c.label+' · '+cableKind(c.r),half=label.length*3.4+7;
   const tag=flat?tagText(s<0?half+2:W-half-2,c.y+(p.type==='jbox'||view.low?-1:1)*(Math.max(1,c.r.cores.length)*26+18),label,'cable'):tagText(Math.max(half,Math.min(W-half,c.x+half+20)),s<0?11:H-11,label,'cable');
-  return `<g class="jacket">${jacket}</g>${tag}`}).join('');
+  // BX comes in through a connector, with a red bushing where the wires leave the armor.
+  const bush=!c.r.bx?'':flat?`<rect class="bush" x="${s<0?T+6:W-T-13}" y="${c.y-9}" width="7" height="18" rx="3"/>`:`<rect class="bush" x="${c.x-9}" y="${s<0?T+6:H-T-13}" width="18" height="7" rx="3"/>`;
+  return `<g class="jacket${c.r.bx?' armor':''}">${jacket}${bush}</g>${tag}`}).join('');
  // Bare ends are drawn last so finished wiring never hides them or takes their taps.
  const wires=[...view.ends].sort((m,n)=>!m.c[m.k]-!n.c[n.k]).map(wireArt).join('');
- const tags=view.ends.filter(e=>!e.c[e.k]).map(e=>'<g data-tag="'+esc(e.ref)+'">'+tagText(view.homes[e.ref].x,view.homes[e.ref].y+25,cableName(e)+' '+({Black:'Blk',White:'Wht',Green:'Grn',Red:'Red'})[e.c.color])+'</g>').join('');
+ const tags=view.ends.filter(e=>!e.c[e.k]).map(e=>'<g data-tag="'+esc(e.ref)+'">'+tagText(view.homes[e.ref].x,view.homes[e.ref].y+25,cableName(e)+' '+({Black:'Blk',White:'Wht',Green:'Grn',Red:'Red',Blue:'Blu'})[e.c.color])+'</g>').join('');
  const face=splicesOf(p).map(spliceArt).join('');
- const back=p.type==='jbox'?'':postsOf(p).map(terminalArt).join('');
+ // With BX, a copper wire already runs from the device's ground to the box.
+ const g=view.spots.G,tail=g&&p.type!=='panel'&&view.cables.some(c=>c.r.bx)?`<g class="tail"><path d="M${g.x} ${g.y} C${g.x+g.w/2} ${g.y} ${g.x+g.w/2-2} ${view.low?H-T-24:T+24} ${g.x+g.w/2-4} ${view.low?H-T-9:T+9}"/><circle cx="${g.x+g.w/2-4}" cy="${view.low?H-T-9:T+9}" r="6"/></g>`:'';
+ const back=tail+postsOf(p).map(terminalArt).join('');
  // The same box as on the wall: clipped corners for an octagon, and a ring for each unused knockout.
  const cut=enclosureOf(p.type)==='octagon'?38:6,shell='M'+(T+cut)+' '+T+'H'+(W-T-cut)+'L'+(W-T)+' '+(T+cut)+'V'+(H-T-cut)+'L'+(W-T-cut)+' '+(H-T)+'H'+(T+cut)+'L'+T+' '+(H-T-cut)+'V'+(T+cut)+'Z';
  const spare=p.type==='splice'?[]:[-30,30].flatMap(n=>[['top',W/2+n,T+13],['bottom',W/2+n,H-T-13],['left',T+13,H/2+n],['right',W-T-13,H/2+n]]).filter(([s])=>!view.cables.some(c=>c.side===s)&&!(s==='bottom'&&view.low));
@@ -147,7 +151,7 @@ function renderTray(){
   for(const [cap,{max}] of Object.entries(CAPS)){const c=btn('',()=>{if(attempt(()=>chooseCap(b,benchId,s.id,cap)))say('Twist the cap clockwise until it seats.')},caps,'capbtn');c.dataset.capchoice=cap;c.disabled=mates.length>max;c.innerHTML='<svg viewBox="-22 -32 44 60" aria-hidden="true">'+capArt(cap,1,'')+'</svg><span>'+cap+'<small>'+(max===2?'2 wires':'2–'+max+' wires')+'</small></span>'}
  }else if(e){
   el('p',isBox()?'Now tap another bare end or an open group.':!canSplice()?'Now tap the terminal.':'Now tap a terminal, or another bare end to splice them.',tray);
-  const row=el('div','',tray,'row');btn('Cancel',()=>{pick=null;renderBench()},row);if(canSplice())btn('Cap as spare',()=>{if(attempt(()=>capSpare(b,benchId,e.ref))){pick=null;buzz(15);renderBench();say(e.c.color+' from '+cableName(e)+' is capped off.')}},row);if(!isBox()&&e.c[e.k])btn('Disconnect',()=>attempt(()=>releaseEnd(b,benchId,e.ref),'Disconnected. The end is loose.'),row)
+  const row=el('div','',tray,'row');btn('Cancel',()=>{pick=null;renderBench()},row);if(canSplice())btn('Cap as spare',()=>{if(attempt(()=>capSpare(b,benchId,e.ref))){pick=null;buzz(15);renderBench();say(e.c.color+' from '+cableName(e)+' is capped off.')}},row);if((!isBox()||postsOf(partOf(b,benchId)).includes(e.c[e.k]))&&e.c[e.k])btn('Disconnect',()=>attempt(()=>releaseEnd(b,benchId,e.ref),'Disconnected. The end is loose.'),row)
  }else{
   const row=el('div','',tray,'row'),c=coachStep();
   if(c&&c.go&&!(c.go==='open'&&c.part===benchId)&&!['place','route'].includes(c.go))btn(c.label,()=>coachGo(c),row,'gold');

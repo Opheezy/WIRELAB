@@ -9,6 +9,10 @@ function saySetup(){if(!setupSaid.length)return;el('p','Set up like a shop board
 function wholeButton(parent,next){
  const c=clone(b);delete c.gfci;c.cutoffs=Object.fromEntries(Object.entries(b.cutoffs||{}).filter(([id])=>isAlarm(partOf(b,id))));c.setup='auto';if(!boardSetup(c).length)return;
  const g=b.parts.filter(p=>p.type==='gfci'),d=b.parts.find(p=>p.type==='disconnect');btn('Put the whole board on '+(g.length===1?g[0].id:d.id),()=>{edit(()=>{for(const k of ['gfci','cutoffs','setup'])if(c[k])b[k]=c[k];else delete b[k]});next()},parent)}
+// What the solver and the shop plan wire this wall with.
+function methodButtons(parent,next){const row=el('div','',parent,'row chipset');for(const [v,label] of [['romex','Romex'],['bx','BX']]){const on=methodOf(b)===v,n=btn((on?'✓ ':'')+label,()=>{edit(()=>b.method=v);next()},row,on?'active':'');n.setAttribute('aria-pressed',on)}
+ if(wrongMethod(b))el('p',b.routes.some(r=>r.bx)&&b.routes.some(r=>!r.bx)?'This wall has both Romex and BX. A plan here uses only the one you pick.':'The cables on this wall now are '+(methodOf(b)==='bx'?'Romex':'BX')+'. A plan replaces them.',parent,'amber')}
+const bxNote='BX has no ground wire inside, except where it brings power in from the panel or a disconnect. Bushings, connectors and the copper wire from each device to its box are put on for you.';
 // Whether the disconnect takes the smoke alarms with it. It is asked once for each wall, and can be changed later.
 function smokeButtons(d,parent,next){const row=el('div','',parent,'row chipset'),off=b.parts.some(p=>isAlarm(p)&&b.cutoffs?.[p.id]===d);
  for(const [label,want,on] of [['Stay on',false,b.smokes==='stay'&&!off],['Go off with '+d,true,off]]){const n=btn((on?'✓ ':'')+label,()=>{edit(()=>setSmokes(b,d,want));next()},row,on?'active':'');n.setAttribute('aria-pressed',on)}}
@@ -55,8 +59,9 @@ function requirements(stay){
   // Linked alarms go on and off together, so they share one button.
   chips([...loads,...(cuts.length>1?alarms.slice(0,1):[])],p=>(isAlarm(p)?alarms:[p]).some(q=>b.cutoffs?.[q.id]===d.id),p=>isAlarm(p)?'Smoke alarm'+(alarms.length>1?'s':'')+' · '+andList(alarms.map(q=>q.id)):p.id,(p,yes)=>{edit(()=>{b.setup='own';b.cutoffs={...b.cutoffs};for(const q of isAlarm(p)?alarms:[p])if(yes)delete b.cutoffs[q.id];else b.cutoffs[q.id]=d.id});again()})}
  if(cuts.length===1&&alarms.length){el('h3','Smoke alarms');el('p',smokeAsk(cuts[0].id),body,smokesOpen(b)?'amber':'');smokeButtons(cuts[0].id,body,again)}
+ el('h3','Wire it with');methodButtons(body,again);
  listRow('Circuits and rules',(rulesOf(b).auto?'Automatic lab power':circuitVA(b)+' VA per circuit')+', box fill and circuit choices',ICON.gear,circuitRules);
- el('p',b.routes.length?'The solver keeps the cables you have and shows every change before anything moves.':'The solver uses 14/2 and 14/3 Romex. It brings power from the panel once per circuit, then shares it between boxes that have constant hot and neutral.');
+ el('p',b.routes.length?'The solver keeps the cables you have and shows every change before anything moves.':(methodOf(b)==='bx'?bxNote+' The solver':'The solver uses 14/2 and 14/3 Romex. It')+' brings power from the panel once per circuit, then shares it between boxes that have constant hot and neutral.');
  btn('Generate solution',generate,body,'gold');
  btn('Optimize for shop',optimizeShop);
  if(b.routes.length)btn('Start over with a fresh layout',()=>{const fresh=()=>{preview=solve(b);showPreview(1)};if(!askSmokes(fresh))fresh()});
@@ -152,6 +157,7 @@ function showShop(r){
  dialog('Carl\'s shop');
  el('strong',shop.same?(left.length?'No better layout found':'✓ Your runs already follow Carl\'s shop rules'):left.length?'Closest plan: '+some(left.length,'rule')+' still broken':'✓ Follows Carl\'s shop rules',body,'verdict '+(left.length?'amber':'good'));
  saySetup();el('p','Shop rules: a cable never runs past a box it could go through, cables never cross or lie on each other, and each knockout takes one cable.');
+ methodButtons(body,optimizeShop);if(w.routes.some(x=>x.bx))el('p',bxNote);
  const src=w.parts.find(x=>x.type==='panel'),near=shopBoxes(w).filter(x=>canFeed(x)&&(x.id===b.feed||!inTheWay(w,src,x,14,true).length));
  if(near.length)select('Panel feeds first',[['','Shortest, picked for you'],...near.map(x=>[x.id,x.id+' · '+names[x.type]])],b.feed||'',v=>{edit(()=>{if(v)b.feed=v;else delete b.feed});optimizeShop()});
  if(now.length&&!shop.same)el('p','Your runs now break '+some(now.length,'rule')+'. This plan '+(left.length?'brings that down to '+inWords(left.length)+'.':'keeps them all.'));

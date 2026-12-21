@@ -182,7 +182,7 @@ try{
   assert.ok(r.x<=w&&r.y<=h,'page scrolls at '+w+'x'+h);assert.deepEqual(r.off,[],'controls at '+w+'x'+h);assert.ok(r.wall>=h*.38,'wall '+r.wall+' at '+w+'x'+h);await shot('app-'+w+'x'+h)
  }
  await size(390,844);await tap(await spot('$("menu")'));await shot('app-menu');await js('sheet.close()');await button('Cable');await shot('app-cable');
- await tap([195,120]);assert.equal(await js('sheet.open'),false,'a tap outside closes the sheet');
+ await tap([195,90]);assert.equal(await js('sheet.open'),false,'a tap outside closes the sheet');
 
  // The sample wall, solved: every cable in view, Romex only, nothing overlapping.
  await js(`(()=>{setTool('Select');const n=board();for(const p of n.parts)if(p.type==='socket')n.requirements[p.id]='always';else if(p.type==='light')n.requirements[p.id]='S'+(1+n.parts.indexOf(p)%3);activate(n)})()`);await shot('box-sample-empty');
@@ -207,6 +207,16 @@ try{
  await js('test()');assert.deepEqual(await js('[...body.querySelectorAll("h3")].map(n=>n.textContent)'),['1 · Does it work?','2 · Is anything loose?','3 · Is the wiring clean?']);assert.match(await js('body.textContent'),/^✓ Passed/);assert.ok(await js('body.scrollWidth<=body.clientWidth'));await shot('test-carl');
  await js('b.routes[0].cores[0].a="";test()');assert.match(await js('body.textContent'),/^Not ready yet.*have no power\. They should always be on.*A loose wire may be the cause.*2 · Is anything loose\?[^✓]*loose black/);await shot('test-loose');
  await js('undo.disabled;requirements()');await tap(await spot('[...body.querySelectorAll("button")].find(n=>n.textContent==="Go off with D1")'));assert.deepEqual(await js('[b.smokes??null,b.cutoffs.SA1,b.cutoffs.SA2,b.setup]'),[null,'D1','D1','auto']);await js('sheet.close()');
+ // BX: picked from the cable sheet, pulled from the panel with a ground inside, landed on the box screw, then planned.
+ {await size(390,844);await js('(()=>{const n=board("BX",false);n.width=460;n.height=600;for(const [t,x,y] of [["panel",80,200],["jbox",230,200],["light",380,200],["switch",230,440]])add(n,t,x,y);n.requirements.L1="S1";activate(n)})()');
+  const at=id=>js('(()=>{const r=partNode("'+id+'").querySelector("g").getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()');
+  await button('Cable');await wait(400);assert.ok(await js('body.scrollWidth<=body.clientWidth&&[...body.querySelectorAll(".cablepick")].every(n=>n.scrollHeight<=n.clientHeight+1)'));await shot('bx-picker');
+  await tap(await spot('[...body.querySelectorAll(".cablepick")].find(n=>/^BX 14\\/2/.test(n.textContent))'));const p=await at('P1'),j=await at('JB1');await T('touchStart',p);await steps(p,j,8);await wait(100);await shot('bx-rope');await T('touchEnd');await wait(150);
+  assert.equal(await js('b.routes.map(cableKind).join()'),'BX 14/2 + ground');await js('sheet.close();openBench("JB1")');await wait(400);assert.match(await js('$("note").textContent'),/Box ground/);await shot('bx-box');
+  await drag(await end('P1','Green'),await toClient('view.spots.G'));assert.equal(await js('b.routes[0].cores.find(c=>c.color==="Green").z'),'G');await js('closeBench();requirements()');
+  await tap(await spot('[...body.querySelectorAll("button")].find(n=>/BX$/.test(n.textContent))'));assert.equal(await js('b.method'),'bx');await js('optimizeShop()');for(let i=0;i<80&&!(await js('/Follows Carl/.test(body.textContent)'));i++)await wait(100);
+  await shot('bx-shop');await button('Apply shop plan');assert.equal(await js('b.routes.every(r=>r.bx)&&validate(b).pass&&!shopCheck(b).length'),true);await js('test()');assert.match(await js('body.textContent'),/^✓ Passed/);await js('sheet.close()');await shot('bx-wall');
+  await js('$("xray").click()');await wait(500);assert.equal(await js('xrayFlow(b).armor'),true);await js('$("xray").click();wireKind="14/2"')}
  // GFCI and disconnect: placed from the library, marked in the solver, then tripped and reset by touch.
  await js('activate(board("Wet area",false))');for(const [t,x,y] of [['panel',120,160],['gfci',420,160],['disconnect',420,430],['light',780,160],['light',780,430]]){const n='document.querySelector("#parts [data-tool='+t+']")';await js(n+'.scrollIntoView({inline:"center"})');await tap(await spot(n));await js('wall.scrollIntoView({block:"center"})');await tap(await wallPoint(x,y))}
  assert.equal(await js('b.parts.map(p=>p.id).join()'),'P1,GF1,D1,L1,L2');await js('setTool("Select");b.requirements={GF1:"always",L1:"always",L2:"always"};requirements()');
