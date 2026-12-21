@@ -141,6 +141,8 @@ function validate(b){
   if(want==='own'){if(loads.some(q=>q!==p&&circuits[q.id]===have&&!(isAlarm(p)&&isAlarm(q))))errors.add(p.id+' · needs a circuit of its own')}
   else if(have!==want)errors.add(p.id+' · wire it to circuit '+want+', not '+have)}
  for(const p of loads)if(isAlarm(p)&&guards[p.id])guards[p.id].forEach(g=>(cutBy[p.id]??=new Set()).add(g));
+ // Tripping a GFCI must never silence an alarm. A disconnect may, unless the alarms were set to stay on.
+ for(const [id,by] of Object.entries(cutBy))for(const x of by){const gfci=partOf(b,x).type==='gfci';if(gfci||b.smokes==='stay')errors.add(id+' · goes off '+(gfci?'when '+x+' trips':'with '+x)+'. Feed the smoke alarms ahead of '+x)}
  return {tested:plan.list.length,every:plan.every,idle:b.parts.filter(p=>isIdle(b,p)).map(p=>p.id),errors:[...errors],limits:[...limits],circuits,guards,cutBy:Object.fromEntries(Object.entries(cutBy).map(([k,v])=>[k,[...v]])),pass:!errors.size&&!limits.size}
 }
 // --- Board rules. These are planning assumptions, not a code check.

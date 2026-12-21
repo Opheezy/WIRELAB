@@ -46,7 +46,9 @@ Wiring mistakes behave as they do on the job. A GFCI fed on its LOAD terminals w
 
 A **disconnect switch** opens the hot to whatever is wired after it. White wires are capped together inside. With power on, tap it to turn it off or on.
 
-In **Circuit solver**, mark the loads that need GFCI protection and the loads each disconnect shuts off. The solver feeds them from the LOAD side of the nearest suitable GFCI or from the disconnect, and leaves everything else ahead of it. Test checks both.
+With one GFCI, one disconnect, or one of each, the board is set up the usual shop way: the disconnect comes first, then the GFCI, and every light, switch and outlet is on its load side. **Circuit solver** says so under Whole board. Tap **Choose the parts myself** to change it. Walls with choices already made keep them, wiring already on a wall is asked about instead of changed, and a wall with two GFCIs is left for you to divide.
+
+When choosing yourself in **Circuit solver**, mark the loads that need GFCI protection and the loads each disconnect shuts off. The solver feeds them from the LOAD side of the nearest suitable GFCI or from the disconnect, and leaves everything else ahead of it. Test checks both.
 
 ## Dimmers and photocells
 
@@ -75,9 +77,9 @@ Each half has its own ON or OFF tag and its own glow, and flipping the switch sa
 
 A **smoke alarm** is a 120 V hardwired type with Hot, Neutral and Signal connections. Run 14/2 to the first alarm, then 14/3 from alarm to alarm, with the red wires on Signal. With power on, open any alarm and press **TEST**. Every powered alarm joined to it sounds. One that is not linked stays quiet.
 
-Test fails alarms that are not all interconnected, a signal wire tied to hot, neutral or ground, linked alarms on different circuits, and an alarm that a switch can turn off. It notes, without grading, an alarm that a GFCI or disconnect would cut off by accident.
+Test fails alarms that are not all interconnected, a signal wire tied to hot, neutral or ground, linked alarms on different circuits, an alarm that a switch can turn off, and an alarm that goes off when a GFCI trips.
 
-To shut alarms off with a disconnect, as some shop boards do, pick **Smoke alarms** under that disconnect in Circuit solver. Linked alarms go on and off together. Real homes usually may not have a switch that turns the alarms off, so Test says so without grading it. The solver keeps all alarms on one circuit and links them in one unbroken 14/3 run. Other boxes on that circuit can still share power with them.
+With one disconnect and alarms on the wall, the solver asks once whether they stay on or go off when it is off. Change the answer under **Smoke alarms** in Circuit solver. Test then holds the wiring to it. Linked alarms go on and off together. Real homes usually may not have a switch that turns the alarms off. The solver keeps all alarms on one circuit and links them in one unbroken 14/3 run. Other boxes on that circuit can still share power with them.
 
 The ground lands on the box. Battery backup and where alarms are required are not modeled.
 
@@ -129,7 +131,7 @@ Some shops grade the runs as well as the circuit. In Carl's shop:
 - Cables never cross or lie on top of each other. Bends are fine.
 - Each knockout takes one cable.
 
-**Test** lists any runs that break these rules (not graded). **Optimize for shop**, in Test and in Circuit solver, plans the same circuit again with these rules. It keeps every connection, keeps each circuit's neutral beside its own hot, checks box fill before it passes a cable through a box, and looks for a layout with no wire left unused. In a cable that carries both, black is constant hot and red is switched. It shows the new layout, with new, removed and rerouted cable and wire caps, before anything changes. Apply it as one change, follow it step by step, or cancel.
+**Test** reads a wall in three parts: does it work, is anything loose, and is the wiring clean. The last part lists any runs that break these rules, and points out unused wires and doubled cables. **Optimize for shop**, in Test and in Circuit solver, plans the same circuit again with these rules. It keeps every connection, keeps each circuit's neutral beside its own hot, checks box fill before it passes a cable through a box, and looks for a layout with no wire left unused. In a cable that carries both, black is constant hot and red is switched. It shows the new layout, with new, removed and rerouted cable and wire caps, before anything changes. Apply it as one change, follow it step by step, or cancel.
 
 When a rule cannot be kept, the plan numbers each spot on the picture, says why (most often a box too full for one more cable in and out), and suggests a fix: land in a nearby box, move a box, add a junction box, or set deeper boxes in Circuits and rules. If no layout breaks fewer rules than the wall already does, the wall is left as it is and only the explanations are shown. A very full wall can take several seconds to plan.
 

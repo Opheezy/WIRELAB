@@ -1,14 +1,28 @@
 // The circuit solver's screens: who works with whom, what is in the way, and a plan to look over before anything changes.
 let groupEdit=[],groupOpen=-1,adopted=[],paired=[];
 const groupName=g=>g.loads.length?andList(g.loads):'New group';
+// Fills in the usual GFCI and disconnect setup. What it filled in is said once, on the next screen that opens.
+let setupSaid=[];
+function applySetup(){const c=clone(b),notes=boardSetup(c);if(notes.length)edit(()=>{for(const k of ['gfci','cutoffs','setup'])if(c[k])b[k]=c[k];else delete b[k]});else if(c.setup)b.setup=c.setup;if(notes.length)setupSaid=notes}
+function saySetup(){if(!setupSaid.length)return;el('p','Set up like a shop board: '+setupSaid.join('. ')+'.',body,'good');setupSaid=[]}
+// Offers the usual setup on a wall that has other choices or other wiring.
+function wholeButton(parent,next){
+ const c=clone(b);delete c.gfci;c.cutoffs=Object.fromEntries(Object.entries(b.cutoffs||{}).filter(([id])=>isAlarm(partOf(b,id))));c.setup='auto';if(!boardSetup(c).length)return;
+ const g=b.parts.filter(p=>p.type==='gfci'),d=b.parts.find(p=>p.type==='disconnect');btn('Put the whole board on '+(g.length===1?g[0].id:d.id),()=>{edit(()=>{for(const k of ['gfci','cutoffs','setup'])if(c[k])b[k]=c[k];else delete b[k]});next()},parent)}
+// Whether the disconnect takes the smoke alarms with it. It is asked once for each wall, and can be changed later.
+function smokeButtons(d,parent,next){const row=el('div','',parent,'row chipset'),off=b.parts.some(p=>isAlarm(p)&&b.cutoffs?.[p.id]===d);
+ for(const [label,want,on] of [['Stay on',false,b.smokes==='stay'&&!off],['Go off with '+d,true,off]]){const n=btn((on?'✓ ':'')+label,()=>{edit(()=>setSmokes(b,d,want));next()},row,on?'active':'');n.setAttribute('aria-pressed',on)}}
+const smokeAsk=d=>'When '+d+' is off, should the smoke alarms stay on or go off too?';
+function askSmokes(next){applySetup();const d=smokesOpen(b);if(!d)return false;dialog('Smoke alarms');saySetup();el('p',smokeAsk(d));smokeButtons(d,body,next);el('p','Either way they are never on the GFCI. You can change this later in Circuit solver.');return true}
 // Loads that work together share one set of switches. The groups live in the board's requirements.
 function requirements(stay){
- if(!stay){groupOpen=-1;adopted=[];const c=clone(b);const notes=adoptWiring(c);paired=soleControl(c);if(notes.length||paired.length){edit(()=>b.requirements=c.requirements);adopted=notes}groupEdit=controlGroups(b)}
+ if(!stay){groupOpen=-1;adopted=[];const c=clone(b);const notes=adoptWiring(c);paired=soleControl(c);if(notes.length||paired.length){edit(()=>b.requirements=c.requirements);adopted=notes}applySetup();groupEdit=controlGroups(b)}
  const at=stay?[body.scrollTop,sheet.scrollTop]:[0,0];dialog('Circuit solver');
  const loads=b.parts.filter(canShutOff),sw=b.parts.filter(isSwitch),alarms=b.parts.filter(isAlarm),again=()=>requirements(true);
  el('p','Put the lights, switched outlets and switches that work together in one group. Then generate a solution.');
  if(adopted.length)el('p','Filled in from your wiring: '+adopted.join('. ')+'.',body,'good');
  if(paired.length)el('p',paired.join('. ')+'.',body,'good');
+ saySetup();
  const write=fn=>{edit(()=>{const always=new Set(loads.filter(p=>b.requirements[p.id]==='always').map(p=>p.id));fn(always);
   for(const p of loads){const g=groupEdit.find(g=>g.loads.includes(p.id));if(always.has(p.id))b.requirements[p.id]='always';else if(g?.ids.length)b.requirements[p.id]=g.ids.join('+');else delete b.requirements[p.id]}});again()};
  const chips=(list,on,label,tap)=>{const row=el('div','',body,'row chipset');for(const p of list){const yes=on(p),n=btn((yes?'✓ ':'')+label(p),()=>tap(p,yes),row,yes?'active':'');n.setAttribute('aria-pressed',yes)}return row};
@@ -32,21 +46,26 @@ function requirements(stay){
  chips(loads.filter(p=>p.type!=='socket'&&!isSwitchedOutlet(p)),p=>b.requirements[p.id]==='always',p=>p.id,(p,yes)=>write(always=>{if(yes)return always.delete(p.id);always.add(p.id);for(const g of groupEdit)g.loads=g.loads.filter(id=>id!==p.id)}));
  const need=loads.filter(p=>isSwitchedOutlet(p)&&!b.requirements[p.id]).map(p=>p.id);if(need.length)el('p',andList(need)+(need.length===1?' needs its switch. Add it':' need their switch. Add each')+' to a switch group above.',body,'amber');
  const open=loads.filter(p=>!b.requirements[p.id]&&!isSwitchedOutlet(p)).map(p=>p.id);if(open.length)el('p',andList(open)+(open.length===1?' has':' have')+' no control yet. Add '+(open.length===1?'it':'each')+' to a group, or tap it here to keep it always on.',body,'amber');
- const pick=(list,map,value)=>chips(list,p=>b[map]?.[p.id]===value,p=>p.id,(p,yes)=>{edit(()=>{b[map]={...b[map]};if(yes)delete b[map][p.id];else b[map][p.id]=value});again()});
- const guard=loads.filter(p=>p.type!=='gfci');if(guard.length){el('h3','Needs GFCI protection');pick(guard,'gfci',true);if(!b.parts.some(p=>p.type==='gfci'))el('p','There is no GFCI receptacle on the wall yet. The solver can suggest one.')}
- for(const d of b.parts.filter(p=>p.type==='disconnect')){el('h3',d.id+' shuts off');
+ const pick=(list,map,value)=>chips(list,p=>b[map]?.[p.id]===value,p=>p.id,(p,yes)=>{edit(()=>{b.setup='own';b[map]={...b[map]};if(yes)delete b[map][p.id];else b[map][p.id]=value});again()});
+ const gfcis=b.parts.filter(p=>p.type==='gfci'),cuts=b.parts.filter(p=>p.type==='disconnect'),whole=b.setup==='auto'?setupText(b):[];
+ if(whole.length){el('h3',gfcis.length&&cuts.length?'GFCI and disconnect':gfcis.length?'GFCI protection':'Disconnect');el('p','Whole board: '+whole.join('. ')+'.');btn('Choose the parts myself',()=>{edit(()=>b.setup='own');again()})}
+ else wholeButton(body,again);
+ const guard=whole.length?[]:loads.filter(p=>p.type!=='gfci');if(guard.length){el('h3','Needs GFCI protection');pick(guard,'gfci',true);if(!b.parts.some(p=>p.type==='gfci'))el('p','There is no GFCI receptacle on the wall yet. The solver can suggest one.')}
+ for(const d of whole.length?[]:cuts){el('h3',d.id+' shuts off');
   // Linked alarms go on and off together, so they share one button.
-  chips([...loads,...alarms.slice(0,1)],p=>(isAlarm(p)?alarms:[p]).some(q=>b.cutoffs?.[q.id]===d.id),p=>isAlarm(p)?'Smoke alarm'+(alarms.length>1?'s':'')+' · '+andList(alarms.map(q=>q.id)):p.id,(p,yes)=>{edit(()=>{b.cutoffs={...b.cutoffs};for(const q of isAlarm(p)?alarms:[p])if(yes)delete b.cutoffs[q.id];else b.cutoffs[q.id]=d.id});again()})}
+  chips([...loads,...(cuts.length>1?alarms.slice(0,1):[])],p=>(isAlarm(p)?alarms:[p]).some(q=>b.cutoffs?.[q.id]===d.id),p=>isAlarm(p)?'Smoke alarm'+(alarms.length>1?'s':'')+' · '+andList(alarms.map(q=>q.id)):p.id,(p,yes)=>{edit(()=>{b.setup='own';b.cutoffs={...b.cutoffs};for(const q of isAlarm(p)?alarms:[p])if(yes)delete b.cutoffs[q.id];else b.cutoffs[q.id]=d.id});again()})}
+ if(cuts.length===1&&alarms.length){el('h3','Smoke alarms');el('p',smokeAsk(cuts[0].id),body,smokesOpen(b)?'amber':'');smokeButtons(cuts[0].id,body,again)}
  listRow('Circuits and rules',(rulesOf(b).auto?'Automatic lab power':circuitVA(b)+' VA per circuit')+', box fill and circuit choices',ICON.gear,circuitRules);
  el('p',b.routes.length?'The solver keeps the cables you have and shows every change before anything moves.':'The solver uses 14/2 and 14/3 Romex. It brings power from the panel once per circuit, then shares it between boxes that have constant hot and neutral.');
  btn('Generate solution',generate,body,'gold');
  btn('Optimize for shop',optimizeShop);
- if(b.routes.length)btn('Start over with a fresh layout',()=>{preview=solve(b);showPreview(1)});
+ if(b.routes.length)btn('Start over with a fresh layout',()=>{const fresh=()=>{preview=solve(b);showPreview(1)};if(!askSmokes(fresh))fresh()});
  [body.scrollTop,sheet.scrollTop]=at
 }
 let planRun=0;
 // A wired wall gets a plan of changes. An empty one gets a whole layout, shown a cable at a time.
 function generate(){
+ if(askSmokes(generate))return;
  if(!b.routes.length&&!diagnose(b).length){preview=solve(b);return showPreview(1)}
  dialog('Checking your wall');el('p','Reading the wiring and testing every switch position…').setAttribute('role','status');
  const run=++planRun;setTimeout(()=>{if(run!==planRun||!sheet.open||$('title').textContent!=='Checking your wall')return;try{showPlan(planWork(b),0)}catch(e){requirements();tell(e.message)}},60)
@@ -61,7 +80,7 @@ function showPlan(r,i){
  const p=r.plans[i];if(!p)return showProblems(r);
  dialog(i?'Another way':'Solution');const none=!p.added.length&&!p.removed.length&&!p.moved.length&&!p.swaps.length;
  el('strong',(none?'✓ ':'')+planState(p),body,'verdict '+(none?'good':p.swaps.length||p.drops.length?'amber':'good'));
- el('p',planGoal(p.w,r.read));
+ saySetup();el('p',planGoal(p.w,r.read));
  if(r.assumed.length)el('p','Kept as wired: '+r.assumed.join('. ')+'.');
  if(!none){
   const pic=el('div','',body,'planpic');pic.innerHTML=planPicture(r.old,p);
@@ -85,7 +104,7 @@ function showPlan(r,i){
  el('p','A pass here means the simulated circuit works. It is not a code inspection.')
 }
 function showProblems(r){
- dialog('Before it can be solved');el('strong',r.problems.length===1?'One thing to settle':capital(some(r.problems.length,'thing'))+' to settle',body,'verdict amber');
+ dialog('Before it can be solved');el('strong',r.problems.length===1?'One thing to settle':capital(some(r.problems.length,'thing'))+' to settle',body,'verdict amber');saySetup();
  for(const x of r.problems)problemCard(x);
  if(r.faults.length){const c=el('div','',body,'card problem');el('strong','Faults in the wiring now',c);for(const m of r.faults.slice(0,4))el('p',m+'.',c)}
  btn('Change my groups',()=>requirements(),body,'gold');btn('Close',()=>sheet.close())
@@ -113,6 +132,7 @@ function planPicture(old,p){
 let shopRun=0;
 function optimizeShop(){
  if(!b.parts.some(p=>p.type==='panel'))return tell('Add a panel first. The shop plan starts at the panel.');
+ if(askSmokes(optimizeShop))return;
  dialog('Checking for Carl\'s shop');el('p','Trying runs through nearby boxes, one cable per knockout, with no crossings… A big wall can take a few seconds.').setAttribute('role','status');
  const run=++shopRun;setTimeout(()=>{if(run!==shopRun||!sheet.open||$('title').textContent!=='Checking for Carl\'s shop')return;try{showShop(shopWork(b))}catch(e){sheet.close();tell(e.message)}},60)
 }
@@ -131,7 +151,7 @@ function showShop(r){
  const capped=w.parts.filter(x=>splicesOf(x).some(s=>!s.spare)).length;
  dialog('Carl\'s shop');
  el('strong',shop.same?(left.length?'No better layout found':'✓ Your runs already follow Carl\'s shop rules'):left.length?'Closest plan: '+some(left.length,'rule')+' still broken':'✓ Follows Carl\'s shop rules',body,'verdict '+(left.length?'amber':'good'));
- el('p','Shop rules: a cable never runs past a box it could go through, cables never cross or lie on each other, and each knockout takes one cable.');
+ saySetup();el('p','Shop rules: a cable never runs past a box it could go through, cables never cross or lie on each other, and each knockout takes one cable.');
  const src=w.parts.find(x=>x.type==='panel'),near=shopBoxes(w).filter(x=>canFeed(x)&&(x.id===b.feed||!inTheWay(w,src,x,14,true).length));
  if(near.length)select('Panel feeds first',[['','Shortest, picked for you'],...near.map(x=>[x.id,x.id+' · '+names[x.type]])],b.feed||'',v=>{edit(()=>{if(v)b.feed=v;else delete b.feed});optimizeShop()});
  if(now.length&&!shop.same)el('p','Your runs now break '+some(now.length,'rule')+'. This plan '+(left.length?'brings that down to '+inWords(left.length)+'.':'keeps them all.'));

@@ -63,6 +63,7 @@ function shareSupplies(b,units,no=stop){
  for(const u of units.filter(u=>u.loads.some(id=>b.gfci?.[id]&&partOf(b,id).type!=='gfci'))){
   // With no GFCI behind its disconnect, the disconnect itself is fed from one.
   const who=u.loads.join(', '),inner=gfcis.filter(g=>g!==u&&g.off===u.off),wrap=u.off&&!inner.length?by.get(u.off):null;if(wrap?.zone)continue;
+  if(wrap&&units.some(v=>v.off===u.off&&isAlarm(v.parts[0]))){no(u.off+' shuts off the smoke alarms, so it cannot be fed from a GFCI. Put the GFCI after '+u.off+', or keep the alarms on when '+u.off+' is off.');continue}
   if(u.want==='own'){no(who+' needs a circuit of its own, so it cannot share a GFCI. Use a GFCI receptacle in its place.');continue}
   const va=wrap?units.filter(v=>v.off===u.off).reduce((n,v)=>n+v.va,0):u.va,all=wrap?gfcis.filter(g=>!g.off):inner;
   if(!all.length){no(who+' needs GFCI protection. '+(gfcis.some(g=>g!==u)?'Every GFCI here is shut off by a disconnect that should not affect '+who+'. Add another GFCI, or change what the disconnect shuts off.':'Place a GFCI receptacle and set it to Always powered.'));continue}

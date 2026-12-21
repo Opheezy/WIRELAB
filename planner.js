@@ -56,6 +56,39 @@ function soleControl(b){
  for(const id of list)b.requirements[id]=ids.join('+');
  return list.length?[andList(list)+(list.length===1?' works':' work')+' from '+andList(ids)+', the only '+(ids.length===1?'switch':'switches')+' here']:[]
 }
+// The usual shop board: one disconnect first, then one GFCI, and every light, switch and outlet on its load side. Smoke
+// alarms are never on the GFCI. A wall gets this unless its own choices say otherwise. Returns what was filled in.
+function boardSetup(b,force=false){
+ if(b.mode||b.exercise||b.setup==='own')return [];
+ const of=t=>b.parts.filter(p=>p.type===t),gfcis=of('gfci'),cuts=of('disconnect'),loads=b.parts.filter(canShutOff),r=rulesOf(b),picks=new Set(loads.map(p=>b.circuits?.[p.id]||''));
+ // It only fits when everything may share one circuit.
+ const one=picks.size<2&&!picks.has('own')&&loads.reduce((n,p)=>n+loadVA(b,p),0)<=circuitVA(b)&&(!r.outlets||loads.length<=r.outlets)&&(!r.separate||!mixedKinds(loads));
+ const g=one&&gfcis.length===1&&b.requirements[gfcis[0].id]==='always'?gfcis[0].id:'',d=one&&cuts.length===1?cuts[0].id:'';
+ const same=(m,n)=>JSON.stringify(Object.entries(m||{}).sort())===JSON.stringify(Object.entries(n||{}).sort()),alarms=b.parts.filter(isAlarm).map(p=>p.id),off=alarms.some(id=>b.cutoffs?.[id]);
+ const want=g?Object.fromEntries(loads.filter(p=>p.id!==g).map(p=>[p.id,true])):gfcis.length?b.gfci:undefined;
+ const cut=d?Object.fromEntries([...loads.map(p=>p.id),...(off?alarms:[])].map(id=>[id,d])):b.cutoffs,done=same(want,b.gfci)&&same(cut,b.cutoffs);
+ // Choices made before this existed are kept as they are.
+ if(!b.setup&&!done&&(Object.keys(b.gfci||{}).length||Object.keys(b.cutoffs||{}).length)){b.setup='own';return []}
+ if(!g&&!d&&!b.setup)return [];
+ // Wiring already on the wall is not overruled. The student is asked instead.
+ if(!b.setup&&!done&&!force&&setupClash(b).length)return [];
+ b.setup='auto';if(done)return [];
+ if(want)b.gfci=want;else delete b.gfci;if(cut)b.cutoffs=cut;
+ return setupText(b)
+}
+// Loads already wired another way than the usual setup would have them, on a wall where nobody has chosen.
+function setupClash(b){
+ if(b.setup||!b.routes.length)return [];const c=clone(b);if(!boardSetup(c,true).length)return [];const r=validate(c);
+ return b.parts.filter(p=>canShutOff(p)&&r.circuits[p.id]&&r.errors.some(m=>m.startsWith(p.id+' · needs GFCI protection')||m.startsWith(p.id+' · stays on when'))).map(p=>p.id)
+}
+// The usual setup in words, for the wall as it is.
+function setupText(b){
+ const g=b.parts.filter(p=>p.type==='gfci'),d=b.parts.filter(p=>p.type==='disconnect'),one=x=>x.length===1&&x[0].id,rest=Object.keys(b.gfci||{}).length;
+ return [...(one(g)&&rest?[one(g)+' protects every light, switch and outlet']:[]),...(one(d)&&Object.keys(b.cutoffs||{}).length?[one(d)+' comes first and shuts '+(one(g)&&rest?'that whole side':'everything after it')+' off']:[])]
+}
+// The one disconnect that could shut off the smoke alarms, while nobody has said whether it should.
+function smokesOpen(b){const d=b.parts.filter(p=>p.type==='disconnect'),a=b.parts.filter(isAlarm);return !b.mode&&!b.exercise&&d.length===1&&a.length&&b.smokes!=='stay'&&!a.some(p=>b.cutoffs?.[p.id])?d[0].id:''}
+function setSmokes(b,d,off){b.cutoffs={...b.cutoffs};for(const p of b.parts.filter(isAlarm))if(off)b.cutoffs[p.id]=d;else delete b.cutoffs[p.id];if(off)delete b.smokes;else b.smokes='stay'}
 // Walls saved before outlets came in types. An old outlet on a switch becomes a full switch outlet, any other is full hot.
 function sortOutlets(b){
  const open=b.parts.filter(p=>['socket','gfci'].includes(p.type)&&!b.requirements[p.id]);let read={};if(open.some(p=>isWired(b,p.id)))try{read=readWall(b)}catch{}

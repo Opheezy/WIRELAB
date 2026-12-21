@@ -109,6 +109,8 @@ function checkFile(b){migrate(b);if(b?.version!==VERSION||typeof b.id!=='string'
  if(b.cutoffs!==undefined&&(!b.cutoffs||typeof b.cutoffs!=='object'||!Object.entries(b.cutoffs).every(([k,v])=>isLoad(partOf(b,k))&&partOf(b,v)?.type==='disconnect')))throw Error('Invalid disconnect choice');
  // The box the panel feeds first, when the instructor names one.
  if(b.feed!==undefined&&!canFeed(partOf(b,b.feed)))delete b.feed;
+ // Who chose the GFCI and disconnect sides, and whether the alarms were told to stay on with the disconnect off.
+ if(b.setup!==undefined&&!['auto','own'].includes(b.setup))delete b.setup;if(b.smokes!==undefined&&b.smokes!=='stay')delete b.smokes;
  for(const p of b.parts)if(isAlarm(p))b.requirements[p.id]='always';
  const routes=new Set();
  for(const r of b.routes){const cores=new Set();if(typeof r.id!=='string'||!r.id||routes.has(r.id)||!ids.has(r.a)||!ids.has(r.z)||!Array.isArray(r.bends)||!r.bends.every(v=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite))||!Array.isArray(r.cores)||!r.cores.every(c=>{const ok=typeof c.id==='string'&&c.id&&!cores.has(c.id)&&['Black','White','Green','Red'].includes(c.color)&&['a','z'].every(k=>c[k]===''||terminalsOf(partOf(b,r[k])).includes(c[k]));cores.add(c.id);return ok}))throw Error('Invalid cable');routes.add(r.id)}

@@ -98,7 +98,35 @@ const switchState=p=>isPhotocell(p)?(p.on?'Dark · closed':'Daylight · open'):p
 function routing(){dialog('Run a cable');
  for(const [k,help] of [['14/2','Black, white and ground. Feeds, lights and receptacles.'],['14/3','Black, red, white and ground. Travelers, switch runs and links between smoke alarms.']]){const n=btn('',()=>{wireKind=k;setTool('Route')},body,'cablepick');n.append(...CABLES[k].map(c=>{const i=document.createElement('i');i.className='core '+c;return i}));const t=el('span','',n);el('b',k+' Romex',t);el('small',help,t)}
  el('p','Single conductors · for sandbox experiments. Shop boards use Romex.');const row=el('div','',body,'row');for(const c of ['Black','White','Green','Red'])btn(c,()=>{wireKind=c;setTool('Route')},row)}
-function test(){let paired=[];if(!b.mode&&!b.exercise){const c=clone(b);paired=soleControl(c);if(paired.length)edit(()=>b.requirements=c.requirements)}dialog('Circuit test');if(paired.length)el('p',paired.join('. ')+'.',body,'good');let r=validate(b);el('strong',r.pass?'Passed supported assignment checks':'Review circuit',body,r.pass?'good':'');el('p','Tests all supported switch combinations with virtual power enabled.');for(let m of [...r.errors,...r.limits.map(x=>'Unsupported · '+x)])el('div',m,body,'card');for(const t of protection(b,r))el('p',t);if(r.idle.length)el('p','Not connected to anything: '+r.idle.join(', ')+'.');if(!r.pass&&b.mode!=='Practical exam'&&!b.exercise&&b.routes.length)btn('Show me how to fix it',()=>{requirements();generate()},body,'gold');if(b.tripped)btn('Reset breaker with power off',()=>{operate(()=>{b.power=false;b.tripped=false});test()});const over=checkRules(b,r.circuits);if(over.length)el('p','Board rules, not graded: '+over.join('. ')+'.');const loose=b.routes.filter(r=>!CABLES[cableKind(r)]);if(loose.length)el('p','Shop rule, not graded: '+loose.map(r=>r.a+' → '+r.z).join(', ')+(loose.length===1?' is':' are')+' not 14/2 or 14/3 Romex.');if(r.pass&&b.routes.length){const shop=shopCheck(b);el('p',shop.length?'Carl\'s shop rules, not graded: '+some(shop.length,'run')+' to fix. '+shop.slice(0,3).map(x=>x.text).join('. ')+(shop.length>3?'…':'.'):'✓ Follows Carl\'s shop rules: runs go through boxes, no crossings, one cable per knockout.',body,shop.length?'':'good');btn('Optimize for shop',optimizeShop,body,shop.length?'gold':'')}el('p','Educational model only. Physical installations require qualified inspection before energizing.')}
+// Failed controls in plain words, one line for all the parts with the same trouble. A part with no power is not also told
+// that it lacks GFCI protection.
+function plainFaults(list){
+ const why=new Map(),rest=[],dead=new Set();for(const m of list){const x=m.match(/^(\w+) · fails required control \((.*)\)$/);if(!x){rest.push(m);continue}why.set(x[2],[...(why.get(x[2])||[]),x[1]]);if(x[2]==='always')dead.add(x[1])}
+ return [...[...why].map(([req,ids])=>req==='always'?andList(ids)+(ids.length===1?' has':' have')+' no power. '+(ids.length===1?'It':'They')+' should always be on':andList(ids)+(ids.length===1?' does':' do')+' not work from '+andList(req.split('+'))+' in every position'),...rest.filter(m=>!(/ · needs GFCI protection/.test(m)&&dead.has(m.split(' · ')[0])))]}
+// Test looks at a wall in the order Carl does: does it work, is anything loose, and is the wiring clean.
+const LOOSE=/ is loose$| · loose | has no seated cap$| holds only one conductor$/;
+function test(){
+ let paired=[];if(!b.mode&&!b.exercise){const c=clone(b);paired=soleControl(c);if(paired.length)edit(()=>b.requirements=c.requirements);applySetup()}
+ const r=validate(b),shop=!b.exercise&&b.mode!=='Practical exam',wired=b.routes.length>0,loose=r.errors.filter(m=>LOOSE.test(m)),wrong=[...plainFaults(r.errors.filter(m=>!LOOSE.test(m))),...r.limits.map(x=>'Unsupported · '+x)];
+ const untidy=!wired?[]:[...shopCheck(b).map(x=>x.text),...b.routes.filter(r=>!CABLES[cableKind(r)]).map(r=>r.a+' → '+r.z+' is not 14/2 or 14/3 Romex'),...checkRules(b,r.circuits)],extra=wired?tidyNotes(b):[];
+ dialog('Circuit test');el('strong',!r.pass?'Not ready yet':shop&&untidy.length?'It works. The wiring needs cleaning up':'✓ Passed',body,r.pass&&!(shop&&untidy.length)?'good':'amber');
+ if(paired.length)el('p',paired.join('. ')+'.',body,'good');saySetup();
+ const part=(title,list,good,most=99)=>{el('h3',title);if(!list.length)return el('p','✓ '+good,body,'good');for(const m of list.slice(0,most))el('div',m,body,'card');if(list.length>most)el('p','And '+(list.length-most)+' more.')};
+ part('1 · Does it work?',wrong,r.tested>1?'Everything turned on and off as it should in '+r.tested+' switch positions.':'Everything has power.');if(wrong.length&&loose.length)el('p','A loose wire may be the cause. See part 2.',body,'amber');
+ if(b.setup==='auto'&&wrong.some(m=>/needs GFCI protection|stays on when/.test(m)))btn('This board is different',()=>{edit(()=>{b.setup='own';delete b.gfci;b.cutoffs=Object.fromEntries(Object.entries(b.cutoffs||{}).filter(([id])=>isAlarm(partOf(b,id))))});test()});
+ for(const t of protection(b,r))el('p',t);if(r.idle.length)el('p','Not connected to anything: '+r.idle.join(', ')+'.');
+ const clash=!b.mode&&!b.exercise?setupClash(b):[];if(clash.length){const c=el('div','',body,'card'),g=b.parts.filter(p=>p.type==='gfci');el('p',andList(clash)+(clash.length===1?' is':' are')+' not on the load side of '+(g.length===1?g[0].id:b.parts.find(p=>p.type==='disconnect').id)+'. On a shop board everything but the smoke alarms usually is.',c);wholeButton(c,test);btn('This board is different',()=>{edit(()=>b.setup='own');test()},c)}
+ const d=smokesOpen(b);if(d){const c=el('div','',body,'card');el('p',smokeAsk(d),c);smokeButtons(d,c,test)}
+ part('2 · Is anything loose?',loose,wired?'Every wire is landed or under a tight cap.':'No cables yet.');
+ if(wired){part('3 · Is the wiring clean?',untidy,'Runs go through boxes, nothing crosses, and each knockout has one cable.',6);if(untidy.length&&!shop)el('p','Clean wiring is not graded in this lesson.');for(const t of extra)el('p',t)}
+ if(!r.pass&&b.mode!=='Practical exam'&&!b.exercise&&wired)btn('Show me how to fix it',()=>{requirements();generate()},body,'gold');
+ if(b.tripped)btn('Reset breaker with power off',()=>{operate(()=>{b.power=false;b.tripped=false});test()});
+ if(r.pass&&wired)btn('Optimize for shop',optimizeShop,body,untidy.length||extra.length?'gold':'');
+ el('p','Educational model only. Physical installations require qualified inspection before energizing.')}
+// Not rules, but signs that a cleaner layout may exist.
+function tidyNotes(w){
+ const spare=w.routes.filter(r=>r.cores.some(c=>isSpare(w,r,c)&&['a','z'].every(k=>c[k]))).map(r=>r.a+' → '+r.z),seen=new Set(),twin=new Set();for(const r of w.routes){const k=[r.a,r.z].sort().join(' and ');if(seen.has(k))twin.add(k);seen.add(k)}
+ return [...(spare.length?['Could be cleaner: '+andList(spare)+(spare.length===1?' has':' have')+' a wire nobody uses.']:[]),...[...twin].map(k=>'Could be cleaner: more than one cable runs between '+k+'.')]}
 // What each GFCI protects and what each disconnect shuts off.
 function protection(w,r){const loads=w.parts.filter(isLoad),list=x=>x.map(p=>p.id).join(', ');return [
  ...w.parts.filter(p=>p.type==='gfci').map(g=>{const on=loads.filter(p=>r.guards[p.id]?.includes(g.id));return g.id+' protects itself'+(on.length?' and '+list(on):' only')+'.'}),
@@ -106,8 +134,9 @@ function protection(w,r){const loads=w.parts.filter(isLoad),list=x=>x.map(p=>p.i
  ...alarmNotes(w,r)]}
 function alarmNotes(w,r){const ids=w.parts.filter(isAlarm).map(p=>p.id),planned=new Set(ids.map(id=>w.cutoffs?.[id]).filter(Boolean));return [
  ...(ids.length>1&&r.pass?[ids.join(', ')+' are interconnected. When one sounds, they all do.']:[]),
- ...ids.map(id=>[id,(r.cutBy[id]||[]).filter(x=>!planned.has(x))]).filter(([,x])=>x.length).map(([id,x])=>'Not graded: '+id+' loses power with '+x.join(' and ')+'. Feed alarms ahead of any GFCI, or of a disconnect that is not meant for them.'),
- ...(planned.size&&ids.some(id=>r.cutBy[id]?.some(x=>planned.has(x)))?['Shop setup: '+[...planned].join(' and ')+' shuts off the smoke alarms. In a real house, alarms usually may not have a switch that turns them off.']:[])]}
+ ...ids.map(id=>[id,(r.cutBy[id]||[]).filter(x=>partOf(w,x).type==='disconnect'&&!planned.has(x)&&w.smokes!=='stay')]).filter(([,x])=>x.length).map(([id,x])=>'Not graded: '+id+' loses power with '+x.join(' and ')+'.'),
+ ...(ids.length&&r.pass&&w.parts.some(p=>p.type==='gfci')?['The smoke alarms stay on when a GFCI trips.']:[]),
+ ...(planned.size&&ids.some(id=>r.cutBy[id]?.some(x=>planned.has(x)))?[[...planned].join(' and ')+' shuts off the smoke alarms, as you chose.']:[])]}
 // Every planning assumption is the instructor's to change.
 function circuitRules(){dialog('Circuits and rules');const r=rulesOf(b);
  el('p','These are practice assumptions for the solver. Change them to match your blueprint or your instructor.');
