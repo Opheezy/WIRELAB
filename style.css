@@ -73,3 +73,5 @@ details{padding:0 14px;background:var(--panel);border-radius:14px}summary{min-he
 #fx .aimed{animation:aimed .5s ease-in-out infinite alternate}
 @media (prefers-reduced-motion:reduce){.halo,.badge.live circle,#fx .aimed{animation:none!important}}
 .planmarks .shopmark circle{fill:#d6281c;stroke:#fff;stroke-width:3}.planmarks .shopmark text{fill:#fff;stroke:none;font:800 16px system-ui,sans-serif;text-anchor:middle}
+.finding .answer p{white-space:pre-line;margin:0 0 8px}.finding p{margin:0}.planmarks .lit{stroke:#f08c00;stroke-width:8}
+.planmarks .hotway{stroke:#ff2d20;stroke-width:15}.planmarks .backway{stroke:#0a84ff;stroke-width:15}.planmarks path.lit{stroke-width:15}.plankey .hotway:before{border-color:#ff2d20}.plankey .backway:before{border-color:#0a84ff}

@@ -143,23 +143,19 @@ function optimizeShop(){
 }
 // The shop plan lined up with the wall, so the same cables keep their names, and what changes is listed.
 function shopWork(b){
- const old=clone(b);soleControl(old);const r=shopPlan(old),w=r.w,was=new Map(w.routes.map(x=>[x,{a:x.a,bends:x.bends,ka:x.ka,kz:x.kz}]));
- if(!r.same&&old.routes.length)reconcile(old,w);
- // Reconcile keeps old bends for a matched cable; the shop path is the point, so it goes back on, turned if the cable was.
- for(const x of w.routes){const s=was.get(x);if(!s||r.same)continue;const turn=s.a!==x.a;x.bends=turn?[...s.bends].reverse():s.bends;const [ka,kz]=turn?[s.kz,s.ka]:[s.ka,s.kz];for(const [k,v] of [['ka',ka],['kz',kz]])if(v)x[k]=v;else delete x[k];x.lock=true}
- const d=compareWalls(old,w),key=x=>JSON.stringify([x.a,x.z,x.bends,x.ka,x.kz]),before=new Map(old.routes.map(x=>[x.id,key(x)]));
- const rerouted=r.same?[]:d.kept.filter(x=>before.get(x.id)!==key(x));
+ const old=clone(b);soleControl(old);const r=shopPlan(old),w=r.w;if(!r.same)alignPlan(old,w);
+ const d=compareWalls(old,w),rerouted=r.same?[]:reroutedIn(old,d.kept);
  return {old,shop:r,plan:{w,drops:[],test:validate(w),...d,rerouted},now:old.routes.length?shopCheck(old):[]}
 }
 function showShop(r){
  const {shop,plan:p,now}=r,w=p.w,left=shop.problems,caps=q=>q.parts.reduce((n,x)=>n+splicesOf(x).filter(s=>!s.spare).length,0);
  const capped=w.parts.filter(x=>splicesOf(x).some(s=>!s.spare)).length;
- dialog('Carl\'s shop');
+ dialog(r.review?'A better version':'Carl\'s shop');
  el('strong',shop.same?(left.length?'No better layout found':'✓ Your runs already follow Carl\'s shop rules'):left.length?'Closest plan: '+some(left.length,'rule')+' still broken':'✓ Follows Carl\'s shop rules',body,'verdict '+(left.length?'amber':'good'));
  saySetup();el('p','Shop rules: a cable never runs past a box it could go through, cables never cross or lie on each other, and each knockout takes one cable.');
- methodButtons(body,optimizeShop);if(w.routes.some(x=>x.bx))el('p',bxNote);
+ if(!r.review){methodButtons(body,optimizeShop);if(w.routes.some(x=>x.bx))el('p',bxNote);
  const src=w.parts.find(x=>x.type==='panel'),near=shopBoxes(w).filter(x=>canFeed(x)&&(x.id===b.feed||!inTheWay(w,src,x,14,true).length));
- if(near.length)select('Panel feeds first',[['','Shortest, picked for you'],...near.map(x=>[x.id,x.id+' · '+names[x.type]])],b.feed||'',v=>{edit(()=>{if(v)b.feed=v;else delete b.feed});optimizeShop()});
+ if(near.length)select('Panel feeds first',[['','Shortest, picked for you'],...near.map(x=>[x.id,x.id+' · '+names[x.type]])],b.feed||'',v=>{edit(()=>{if(v)b.feed=v;else delete b.feed});optimizeShop()})}
  if(now.length&&!shop.same)el('p','Your runs now break '+some(now.length,'rule')+'. This plan '+(left.length?'brings that down to '+inWords(left.length)+'.':'keeps them all.'));
  if(shop.same&&left.length)el('p','Every plan tried broke more rules than your runs do now, so your wall stays as it is. Here is what stops it, and what would fix it.');
  const pic=el('div','',body,'planpic');pic.innerHTML=shopPicture(r);
@@ -174,7 +170,8 @@ function showShop(r){
   for(const m of p.moved)line('land','Move '+some(m.ends.length,'wire')+' inside '+m.id);
   if(p.kept.length-p.rerouted.length>0){const d=section('Stays as it is',some(p.kept.length-p.rerouted.length,'cable'));el('p',p.kept.filter(x=>!p.rerouted.includes(x)).map(name).join(', ')+'.',d)}
   el('p',p.test.pass?'✓ Tested in '+p.test.tested+' switch positions. Every light and receptacle still works the same way.':'This plan does not pass the circuit test yet. Use it as a guide only.',body,p.test.pass?'good':'amber');
-  btn('Apply shop plan',()=>applyPlan({old:r.old},p),body,'gold');btn('Show me step by step',()=>{dialog('Step by step');el('p','Do these by hand to practice. Your wall has not changed yet.');const ol=el('ol','',body,'steps');for(const s of shopSteps(r.old,p))el('li',s,ol);btn('Back to the shop plan',()=>showShop(r),body,'gold')})}
+  btn(r.review?'Apply the better version':'Apply shop plan',()=>applyPlan({old:r.old},p),body,'gold');btn('Show me step by step',()=>{dialog('Step by step');el('p','Do these by hand to practice. Your wall has not changed yet.');const ol=el('ol','',body,'steps');for(const s of shopSteps(r.old,p))el('li',s,ol);btn(r.review?'Back to the better version':'Back to the shop plan',()=>showShop(r),body,'gold')})}
+ if(r.review)btn('Back to the check',()=>showReview(r.review,r.old));else if(shop.same&&!left.length&&canReview()){el('p','This looks at how the cables run. Check my build also looks at wire colors, and for a way to use less.');btn('Check my build',reviewWall,body,'gold')}
  btn(shop.same||!(p.added.length||p.removed.length||p.rerouted.length)?'Close':'Cancel and keep my wall',()=>sheet.close());
  el('p','Shop rules as you described them. A pass here is not a code inspection.')
 }
@@ -185,4 +182,47 @@ function shopPicture(r){
  const runs=cableRuns(w),moved=p.rerouted.map(x=>`<path d="${runPath(runs.get(x.id).points)}" class="land"/>`).join('');
  const dots=shop.problems.slice(0,8).map((x,i)=>x.at?`<g class="shopmark"><circle cx="${x.at[0]}" cy="${x.at[1]}" r="15"/><text x="${x.at[0]}" y="${x.at[1]+5}">${i+1}</text></g>`:'').join('');
  return svg.replace('</g></svg>',moved+dots+'</g></svg>')
+}
+// --- Check my build: what to fix, what is good practice, and what could be cleaner. Each one gives a hint first, and the
+// answer only when it is asked for.
+const canReview=()=>b.routes.length>0&&!b.exercise&&!b.mode;
+let reviewRun=0;
+function reviewWall(){
+ if(!b.routes.length)return tell('Run some cables first. Check my build looks at the wiring.');
+ if(askSmokes(reviewWall))return;
+ dialog('Checking your build');el('p','Testing every switch position, following each hot and neutral, and looking for a better layout… A big wall can take a few seconds.').setAttribute('role','status');
+ const run=++reviewRun;setTimeout(()=>{if(run!==reviewRun||!sheet.open||$('title').textContent!=='Checking your build')return;const old=clone(b);soleControl(old);try{showReview(reviewBuild(old),old)}catch(e){sheet.close();tell(e.message)}},60)
+}
+const REVIEW_PARTS=[['must','Must fix','It breaks a rule of Carl\'s shop.'],['habit','Good trade habits','Normal practice on a job. These do not fail your board. Ask your instructor how strictly they count.'],['clean','Could be cleaner','It works as it is. This would take less, or look neater.'],['ask','Worth asking about','Nothing you did wrong. No better way was found here.']];
+function showReview(r,old){
+ dialog('Check my build');saySetup();
+ if(!r.test.pass){
+  el('strong','Get it working first',body,'verdict amber');el('p','Once it passes the test, come back and this will look for ways to make it better.');
+  const list=[...plainFaults(r.test.errors),...r.test.limits.map(x=>'Unsupported · '+x)];for(const m of list.slice(0,6))el('div',m,body,'card');if(list.length>6)el('p','And '+(list.length-6)+' more.');
+  btn('Show me how to fix it',()=>{requirements();generate()},body,'gold');return btn('Close',()=>sheet.close())}
+ const count=l=>r.findings.filter(x=>x.level===l).length,must=count('must'),rest=count('habit')+count('clean');
+ el('strong',must?'It works. '+capital(some(must,'thing'))+' to fix':rest?'✓ It works. '+capital(some(rest,'way'))+' to make it better':'✓ I couldn\'t find anything to improve',body,'verdict '+(must?'amber':'good'));
+ if(!must&&!rest)el('p','That covers what this check knows how to look for. Your instructor may still see something it can\'t.');
+ for(const [level,title,help] of REVIEW_PARTS){const list=r.findings.filter(x=>x.level===level);if(!list.length)continue;el('h3',title);el('p',help);list.slice(0,8).forEach(x=>findingCard(x,old));if(list.length>8)el('p','And '+(list.length-8)+' more of the same kind.')}
+ if(r.better)btn('Show me a better version',()=>showShop({old,shop:{w:r.better.w,problems:shopCheck(r.better.w).map(x=>({...x,...shopAdvice(r.better.w,x)})),same:false},plan:r.better,now:shopCheck(old),review:r}),body,rest||must?'gold':'');
+ el('h3','What you did well');const card=el('div','',body,'card');for(const g of r.good)el('p','✓ '+g,card,'good');
+ for(const n of r.notes)el('p',n);
+ btn('Close',()=>sheet.close());el('p','This checks the simulated board. It is not a code inspection.')
+}
+function findingCard(x,old){
+ const card=el('div','',body,'card problem finding');el('strong',x.title,card);el('p',x.hint,card);const row=el('div','',card,'row'),more=el('div','',card,'answer');more.hidden=true;
+ if(x.routes.length||x.parts.length){const see=btn('Show me where',()=>{const on=card.querySelector('.planpic');if(on){on.remove();card.querySelector('.plankey')?.remove();see.textContent='Show me where';return}
+   see.textContent='Hide the picture';const pic=document.createElement('div');pic.className='planpic';pic.innerHTML=findingPicture(old,x);row.before(pic);
+   if(x.hot){const key=document.createElement('div');key.className='plankey';for(const [c,t,n] of [['hotway','Hot to ',x.hot.length],['backway','Neutral from ',x.back.length]])if(n)el('span',t+x.parts[0],key,c);row.before(key)}},row)}
+ const tell=btn(x.level==='ask'?'Tell me more':'Show the fix',()=>{more.hidden=!more.hidden;tell.textContent=more.hidden?(x.level==='ask'?'Tell me more':'Show the fix'):'Hide';tell.setAttribute('aria-expanded',!more.hidden)},row);tell.setAttribute('aria-expanded',false);
+ el('p',x.fix,more);el('p','Why: '+x.why,more);return card
+}
+// The wall with only this finding lit. A split path shows where the hot goes and where the neutral goes.
+function findingPicture(w,x){
+ const runs=cableRuns(w),shown=clone(w);for(const p of shown.parts)if(splicesOf(p).length)p.open=false;
+ const lines=[...new Set(x.routes)].filter(id=>runs.has(id)).map(id=>`<path d="${runPath(runs.get(id).points)}" class="${x.back?.includes(id)?'backway':x.hot?'hotway':'lit'}"/>`).join('');
+ const rings=x.parts.map(id=>{const q=partOf(w,id);if(!q)return '';const o=outline(q);return `<rect x="${q.x-o.w-9}" y="${q.y-o.h-9}" width="${2*o.w+18}" height="${2*o.h+18}" rx="10" class="lit"/>`}).join('');
+ // Empty wall around the board is left out, so the cables are as big as they can be on a phone.
+ const xs=w.parts.map(p=>p.x),ys=w.parts.map(p=>p.y),l=Math.max(0,Math.min(...xs)-90),t=Math.max(0,Math.min(...ys)-90),wide=Math.min(w.width,Math.max(...xs)+90)-l,high=Math.min(w.height,Math.max(...ys)+90)-t;
+ return `<svg viewBox="${l} ${t} ${wide} ${high}" role="img" aria-label="${esc(x.title)}"><g>${renderWall(shown,'Physical wall','')}</g><g class="planmarks">${lines}${rings}</g></svg>`
 }

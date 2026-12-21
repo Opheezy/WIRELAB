@@ -131,6 +131,10 @@ The planner first tries to add to the wiring in place. If that cannot work, it p
 
 It swaps switches for other switch types and a receptacle for a GFCI. It does not move devices or buy extra ones for you. Loose connectors must be replaced with box splices first.
 
+## Check my build
+
+**Check my build**, in the menu and in **Test** once a wall passes, looks for ways to make a working wall better. It sorts them into **Must fix** (a shop rule is broken), **Good trade habits** (a neutral that is not white, a hot and neutral in different cables, a white used as a hot, a wire that loops back) and **Could be cleaner** (less cable, fewer wires, caps or bends, boxes nearly in line). Each one starts with a hint. **Show me where** lights it up on the wall, and **Show the fix** gives the answer and the reason. **Show me a better version** appears when a tested layout beats the one on the wall. When no layout tried avoids a split hot and neutral, it is listed under **Worth asking about** instead. Habits never fail a board, since only the instructor knows how strictly they count.
+
 ## Carl's shop rules
 
 Some shops grade the runs as well as the circuit. In Carl's shop:
@@ -186,6 +190,7 @@ Run `node --test tests/circuit.test.cjs` for deterministic network and persisten
 - **junction.js** gathers, releases, caps and uncaps conductors, and finds where a cable enters the box. **coach.js** works out the next hint from the board.
 - **runs.js** defines the boxes and their knockouts, and lays each cable in its own lane. Runs are derived from the layout and never saved.
 - **engine.js** builds electrical nets, evaluates breaker and load behavior, and grades circuit requirements across switch states. Add a component rule here alongside deterministic tests before exposing it in the inventory.
+- **review.js** looks for ways to improve a working wall: split hots and neutrals, neutrals that are not white, loops, and layouts that take less.
 - **shop.js** checks Carl's shop rules and plans shop runs: which boxes each wire passes through, then a knockout and a non-crossing path for every cable.
 - **fx.js** holds sounds, sparks, the receptacle glow and the cable you drag. It only draws, and any failure in it is ignored.
 - **planner.js** reads what existing wiring does, diagnoses a request, and plans the smallest tested change to a wired wall. Add a check to `diagnose`, or a device swap to `repairs`, to cover a new part. **planui.js** shows groups, problems and plans.
