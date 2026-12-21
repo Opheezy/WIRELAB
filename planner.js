@@ -138,11 +138,11 @@ function patchWall(target,old,read,was){
  for(const p of w.parts)if(isWired(w,p.id)&&partOf(old,p.id).type!==p.type&&p.type!=='gfci')stop(p.id+' changes type');
  const hotOf=p=>({switch:'A',switch3:'C',switch4:'A1'})[p.type]||'L',fresh=id=>!isWired(w,id);
  function land(p,c,k,node){
-  if(node==='cap'){const s=splicesOf(p).find(s=>partEnds(w,p.id).some(e=>e.c!==c&&e.c.color==='White'&&e.c[e.k]===s.id));if(!s)return capTogether(p,[{c,k}]);node=s.id}
+  if(node==='cap'){const taped=tapedWhites(w),s=splicesOf(p).find(s=>partEnds(w,p.id).some(e=>e.c!==c&&!taped.has(e.r.id+':'+e.c.id)&&e.c.color==='White'&&e.c[e.k]===s.id));if(!s)return capTogether(p,[{c,k}]);node=s.id}
   c[k]=node;const s=splicesOf(p).find(s=>s.id===node);if(!s)return;
   const n=partEnds(w,p.id).filter(e=>e.c[e.k]===node).length;s.cap=Object.keys(CAPS).find(x=>CAPS[x].max>=n)||stop(p.id+' has no room under a cap');if(n>1)delete s.spare}
  function run(p,q,kind,from,to){const x=cable(w,p.id,q.id,[],CABLES[kind]);for(const c of x.cores){land(p,c,'a',from[c.color]);land(q,c,'z',to[c.color])}return x}
- const room=(p,wires)=>{const e=partEnds(w,p.id),g=e.filter(x=>x.c.color==='Green').length;return boxSpace(p,e.length-g+wires,g+1)<=boxLimit(w,p)+1e-9};
+ const room=(p,wires)=>{const e=partEnds(w,p.id),g=e.filter(x=>x.c.color==='Green').length;return (p===src||w.routes.filter(x=>x.a===p.id||x.z===p.id).length<holesOf(p).length)&&boxSpace(p,e.length-g+wires,g+1)<=boxLimit(w,p)+1e-9};
  // Can these loads join this circuit under the board rules?
  const allowed=(circuit,ids)=>{const on=w.parts.filter(p=>circ[p.id]===circuit&&!ids.includes(p.id)),all=[...on,...ids.map(at)],want=ids.map(id=>w.circuits?.[id]).filter(Boolean);
   return all.reduce((n,p)=>n+loadVA(w,p),0)<=most&&(!r.outlets||all.length<=r.outlets)&&(!r.separate||!mixedKinds(all))&&want.every(x=>x==='own'?!on.length:x===circuit)&&!on.some(p=>w.circuits?.[p.id]==='own')};
@@ -246,7 +246,7 @@ function planWork(b){
   const d=compareWalls(old,w),test=validate(w),far=d.added.reduce((n,r)=>n+apart(partOf(w,r.a),partOf(w,r.z)),0);
   out.plans.push({w,drops,test,...d,cost:(drops.length?1e6:0)+d.swaps.length*300+d.removed.length*800+d.added.length*400+d.moved.length*60+far})}
  out.plans.sort((x,y)=>x.cost-y.cost);const sure=new Set();out.plans=out.plans.filter(p=>{const k=JSON.stringify([p.swaps,p.w.requirements]);return !sure.has(k)&&sure.add(k)}).slice(0,4);
- if(!out.plans.length)problems.push({code:'failed',parts:[],title:'No safe plan was found for this wall.',why:why||'None of the swaps the solver tried passed every test.',fix:'Your wall has not been changed. Try moving a device, allowing more box space in Circuits and rules, or asking for less at once.',actions:[]});
+ if(!out.plans.length)problems.push({code:'failed',parts:[],title:'No safe plan was found for this wall.',why:why||'None of the swaps the solver tried passed every test.',fix:'Your wall has not been changed. Try moving a device, checking your choices in Circuits and rules, or asking for less at once.',actions:[]});
  return out
 }
 // Faults in the wiring as it stands, apart from what is still being asked for.
@@ -267,11 +267,11 @@ function spotText(w,p,e){
  return 'under a cap with '+andList(partEnds(w,p.id).filter(o=>o!==e&&o.ref!==e.ref&&o.c[o.k]===at).map(o=>o.c.color.toLowerCase()+' from '+o.other))
 }
 function planSteps(old,p){
- const {w}=p,out=['Turn the power off and leave it off until the last step.'],ends=(r,k)=>{const q=partOf(w,r[k]);return 'At '+q.id+': '+r.cores.map(c=>c.color.toLowerCase()+' '+spotText(w,q,partEnds(w,q.id).find(e=>e.r===r&&e.c===c&&e.k===k))).join(', ')+'.'};
+ const {w}=p,taped=tapedWhites(w),hue=(r,c)=>c.color.toLowerCase()+(taped.has(r.id+':'+c.id)?' (a traveler, marked with black tape)':''),out=['Turn the power off and leave it off until the last step.'],ends=(r,k)=>{const q=partOf(w,r[k]);return 'At '+q.id+': '+r.cores.map(c=>hue(r,c)+' '+spotText(w,q,partEnds(w,q.id).find(e=>e.r===r&&e.c===c&&e.k===k))).join(', ')+'.'};
  for(const s of p.swaps)out.push('Swap '+s.id+' from a '+KIND[s.from]+' to a '+KIND[s.to]+'.');
  for(const r of p.removed)out.push('Remove the '+cableKind(r)+' from '+r.a+' to '+r.z+'.');
  for(const r of p.added)out.push('Run '+cableKind(r)+' from '+r.a+' to '+r.z+'.\n'+ends(r,'a')+'\n'+ends(r,'z'));
- for(const m of p.moved){const q=partOf(w,m.id);out.push('At '+m.id+', move '+andList(partEnds(w,m.id).filter(e=>m.ends.includes(e.ref)).map(e=>'the '+e.c.color.toLowerCase()+' from '+e.other+' '+spotText(w,q,e)))+'.')}
+ for(const m of p.moved){const q=partOf(w,m.id);out.push('At '+m.id+', move '+andList(partEnds(w,m.id).filter(e=>m.ends.includes(e.ref)).map(e=>'the '+hue(e.r,e.c)+' from '+e.other+' '+spotText(w,q,e)))+'.')}
  if(p.circuits)out.push('At the panel, '+some(p.circuits,'more breaker is','more breakers are')+' now in use.');
  out.push('Turn the power on and flip every switch. Then run Test.');return out
 }

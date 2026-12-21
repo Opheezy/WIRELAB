@@ -18,8 +18,9 @@ const HOTS=['L','L2','L3'],CIRCUITS=['C1','C2','C3'];
 const hotsOf=p=>HOTS.slice(0,p.circuits||1);
 const postsOf=p=>p.type==='panel'?[...hotsOf(p),'N','G']:TYPES[p.type];
 // Practice assumptions for planning a board. An instructor can change every one of them. 0 outlets means no limit.
+// `fill` counts the wires in each box against its size. Off unless the instructor checks it.
 // `auto` is lab power: the panel feeds a project of any size, and the breaker numbers are only used with it off.
-const RULES={auto:true,amps:15,volts:120,percent:80,lightVA:100,socketVA:180,smokeVA:10,outlets:0,gangBox:18,octagonBox:21.5,separate:false};
+const RULES={auto:true,amps:15,volts:120,percent:80,lightVA:100,socketVA:180,smokeVA:10,outlets:0,fill:false,gangBox:18,octagonBox:21.5,separate:false};
 const rulesOf=b=>({...RULES,...b.rules});
 const isSwitch=p=>['switch','switch3','switch4'].includes(p?.type);
 const isLoad=p=>['light','socket','fullsw','halfhot','gfci','smoke'].includes(p?.type);
@@ -29,6 +30,9 @@ const isSwitchedOutlet=p=>['fullsw','halfhot'].includes(p?.type);
 // Smoke alarms always have power, so they are never put behind a switch, GFCI or disconnect on purpose.
 const isAlarm=p=>p?.type==='smoke';
 const canShutOff=p=>isLoad(p)&&!isAlarm(p);
+const canFeed=p=>!!p&&!['panel','splice'].includes(p.type);
+// Terminals that hold a traveler: the wires between 3-way and 4-way switches.
+const TRAVELERS=['T1','T2','A1','A2','B1','B2'];
 // Devices with no neutral terminal. White wires pass through them under a cap.
 const noNeutral=p=>isSwitch(p)||p?.type==='disconnect';
 // A GFCI passes hot and neutral from LINE to LOAD until it trips. A disconnect opens the hot only.
@@ -62,7 +66,7 @@ const key=(id,t)=>id+'.'+t;
 const partOf=(b,id)=>b.parts.find(p=>p.id===id);
 function newCore(r,color){let i=1;while(r.cores.some(c=>c.id==='c'+i))i++;let c={id:'c'+i,color,a:'',z:''};r.cores.push(c);return c}
 function cable(b,a,z,bends=[],colors=CABLES['14/2']){let r={id:uid(),a,z,bends,cores:[]};colors.forEach(color=>newCore(r,color));b.routes.push(r);return r}
-function removePart(b,id){b.parts=b.parts.filter(p=>p.id!==id);b.routes=b.routes.filter(r=>r.a!==id&&r.z!==id);delete b.requirements[id];for(const map of [b.circuits,b.gfci,b.cutoffs])if(map)delete map[id];for(const k in b.cutoffs)if(b.cutoffs[k]===id)delete b.cutoffs[k];for(const k in b.requirements)if(String(b.requirements[k]).split('+').includes(id))delete b.requirements[k];tidyBoxes(b)}
+function removePart(b,id){b.parts=b.parts.filter(p=>p.id!==id);b.routes=b.routes.filter(r=>r.a!==id&&r.z!==id);delete b.requirements[id];if(b.feed===id)delete b.feed;for(const map of [b.circuits,b.gfci,b.cutoffs])if(map)delete map[id];for(const k in b.cutoffs)if(b.cutoffs[k]===id)delete b.cutoffs[k];for(const k in b.requirements)if(String(b.requirements[k]).split('+').includes(id))delete b.requirements[k];tidyBoxes(b)}
 // Every conductor end that arrives at a part. `ref` is stable across edits, moves, saves and reloads.
 function partEnds(b,id){const out=[];for(const r of b.routes)for(const k of ['a','z'])if(r[k]===id)for(const c of r.cores)out.push({ref:r.id+':'+c.id+':'+k,r,c,k,other:r[k==='a'?'z':'a'],otherAt:c[k==='a'?'z':'a']});return out}
 // The electrical node a conductor end is committed to, or '' while it is loose or only gathered.
@@ -95,6 +99,8 @@ function checkFile(b){migrate(b);if(b?.version!==VERSION||typeof b.id!=='string'
  // Loads that need GFCI protection, and the disconnect that shuts each load off.
  if(b.gfci!==undefined&&(!b.gfci||typeof b.gfci!=='object'||!Object.entries(b.gfci).every(([k,v])=>canShutOff(partOf(b,k))&&v===true)))throw Error('Invalid GFCI choice');
  if(b.cutoffs!==undefined&&(!b.cutoffs||typeof b.cutoffs!=='object'||!Object.entries(b.cutoffs).every(([k,v])=>canShutOff(partOf(b,k))&&partOf(b,v)?.type==='disconnect')))throw Error('Invalid disconnect choice');
+ // The box the panel feeds first, when the instructor names one.
+ if(b.feed!==undefined&&!canFeed(partOf(b,b.feed)))delete b.feed;
  for(const p of b.parts)if(isAlarm(p))b.requirements[p.id]='always';
  const routes=new Set();
  for(const r of b.routes){const cores=new Set();if(typeof r.id!=='string'||!r.id||routes.has(r.id)||!ids.has(r.a)||!ids.has(r.z)||!Array.isArray(r.bends)||!r.bends.every(v=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite))||!Array.isArray(r.cores)||!r.cores.every(c=>{const ok=typeof c.id==='string'&&c.id&&!cores.has(c.id)&&['Black','White','Green','Red'].includes(c.color)&&['a','z'].every(k=>c[k]===''||terminalsOf(partOf(b,r[k])).includes(c[k]));cores.add(c.id);return ok}))throw Error('Invalid cable');routes.add(r.id)}

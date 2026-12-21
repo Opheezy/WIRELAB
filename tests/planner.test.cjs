@@ -35,7 +35,7 @@ const kept=(name,change,expect)=>check(name,'const b=finished(),n=b.routes.lengt
 kept('A light joins a switch group with one cable','const x=add(b,"light",420,200);b.requirements[x.id]=G','got.add===1&&!got.cut&&!got.moved');
 kept('A receptacle joins the circuit with one cable','const x=add(b,"socket",200,420);b.requirements[x.id]="always"','got.add===1&&!got.cut&&!got.moved&&!p.circuits');
 kept('An alarm joins the others with one 14/3','b.rules={octagonBox:30};add(b,"smoke",400,420)','got.add===1&&!got.cut&&cableKind(p.added[0])==="14/3"&&p.w.parts.filter(isAlarm).some(q=>[p.added[0].a,p.added[0].z].includes(q.id))');
-kept('Where the alarm boxes are full, one cable moves to make room','add(b,"smoke",400,420)','got.add===2&&got.cut===1&&!got.moved');
+kept('Where the alarm boxes are full, one cable moves to make room','b.rules={fill:true};add(b,"smoke",400,420)','got.add===2&&got.cut===1&&!got.moved');
 kept('A new switch and light leave the rest alone','add(b,"switch",420,420);const x=add(b,"light",560,180);b.requirements[x.id]="S5"','got.add===2&&!got.cut&&!got.moved');
 kept('A new 3-way pair leaves the rest alone','add(b,"switch3",420,420);add(b,"switch3",80,300);const x=add(b,"light",420,200);b.requirements[x.id]="S5+S6"','got.add===3&&!got.cut&&!got.moved');
 kept('A light that asks for GFCI protection hangs from the LOAD side','const x=add(b,"light",940,300);b.requirements[x.id]="always";b.gfci={[x.id]:true}','got.add===1&&!got.cut&&p.test.guards.L6?.join()==="GF1"');

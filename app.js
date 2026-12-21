@@ -71,6 +71,7 @@ function inspect(id){selected=id;draw();let p=b.parts.find(x=>x.id===id);dialog(
 function inspectRoute(r){
  dialog(cableKind(r)+' · '+r.a+' → '+r.z);
  for(const [k,id] of [['a',r.a],['z',r.z]]){const loose=r.cores.filter(c=>!committed(b,r,c,k)).map(c=>c.color.toLowerCase());el('p',id+': '+(!r.cores.length?'no wires in this cable.':loose.length?loose.join(', ')+' still to connect.':'every wire is connected.'))}
+ if(r.cores.some(c=>tapedWhites(b).has(r.id+':'+c.id)))el('p','The white wire is a traveler here, so it is marked with black tape.');
  // The knockout the cable goes through at each end. Changing it moves only the cable, never a wire.
  const run=cableRuns(b).get(r.id);for(const [k,id] of [['a',r.a],['z',r.z]]){const key='k'+k,p=partOf(b,id),used=run.keys[k==='a'?0:1];if(!p||p.type==='splice')continue;
   select('Knockout at '+id,[['','Best fit, picked for you'],...holesOf(p).map(h=>[h.k,holeName(h)])],r[key]||'',v=>{edit(()=>{if(v)r[key]=v;else delete r[key];delete r.lock});inspectRoute(r)});
@@ -97,12 +98,13 @@ function alarmNotes(w,r){const ids=w.parts.filter(isAlarm).map(p=>p.id);return [
 // Every planning assumption is the instructor's to change.
 function circuitRules(){dialog('Circuits and rules');const r=rulesOf(b);
  el('p','These are practice assumptions for the solver. Change them to match your blueprint or your instructor.');
- let auto=r.auto;const limits=[],show=()=>limits.forEach(n=>n.style.display=auto?'none':'');
+ let auto=r.auto,fill=r.fill;const limits=[],sizes=[],show=()=>{limits.forEach(n=>n.style.display=auto?'none':'');sizes.forEach(n=>n.style.display=fill?'':'none')};
  select('Panel power',[['','Automatic'],['set','Breaker limits']],auto?'':'set',v=>{auto=!v;show()});
+ select('Box fill',[['','Not checked'],['check','Check it']],fill?'check':'',v=>{fill=!!v;show()});
  const fields=[['amps','Breaker (amps, 15 or less)'],['volts','Voltage'],['percent','Use up to (% of breaker)'],['lightVA','Each light (VA)'],['socketVA','Each receptacle (VA)'],['smokeVA','Each smoke alarm (VA)'],['outlets','Most loads per circuit (0 = any)'],['gangBox','Gang box (cubic inches)'],['octagonBox','Octagon box (cubic inches)']].map(([k,label])=>[k,label,input(label,r[k],'number')]);
- for(const [k,,n] of fields)if(['amps','volts','percent'].includes(k))limits.push(n.closest('label')||n);show();
+ for(const [k,,n] of fields)if(['amps','volts','percent'].includes(k))limits.push(n.closest('label')||n);else if(k.endsWith('Box'))sizes.push(n.closest('label')||n);show();
  let separate=r.separate;select('Lights and receptacles',[['','May share a circuit'],['yes','Separate circuits']],separate?'yes':'',v=>separate=!!v);
- btn('Save rules',()=>{const next={auto,separate};for(const [k,label,n] of fields){const v=+n.value;if(!Number.isFinite(v)||n.value===''||v<0||(k!=='outlets'&&!v))throw Error(label+' needs a number above 0.');next[k]=v}if(!auto&&next.amps>15)throw Error('14/2 and 14/3 Romex need a breaker of 15 A or less.');if(next.percent>100)throw Error('Use 100% of the breaker or less.');edit(()=>b.rules=next);requirements()},body,'gold');
+ btn('Save rules',()=>{const next={auto,fill,separate};for(const [k,label,n] of fields){const v=+n.value;if(!Number.isFinite(v)||n.value===''||v<0||(k!=='outlets'&&!v))throw Error(label+' needs a number above 0.');next[k]=v}if(!auto&&next.amps>15)throw Error('14/2 and 14/3 Romex need a breaker of 15 A or less.');if(next.percent>100)throw Error('Use 100% of the breaker or less.');edit(()=>b.rules=next);requirements()},body,'gold');
  const loads=b.parts.filter(isLoad);if(loads.length)el('h3','Circuit for each load');
  for(const p of loads)select(p.id+' · '+names[p.type],[['','Solver decides'],...CIRCUITS.map(c=>[c,c]),['own','Dedicated circuit']],b.circuits?.[p.id]||'',v=>edit(()=>{b.circuits={...b.circuits};if(v)b.circuits[p.id]=v;else delete b.circuits[p.id]}));
  btn('Back to solver',()=>requirements())}
@@ -112,7 +114,7 @@ function planSummary(w){
  el('p',home.length+(home.length===1?' home run':' home runs')+(old>home.length?' instead of '+old:'')+': '+home.map(h=>h.a+' → '+h.z).join(', ')+'. Everything else is fed from a box that already has constant hot and neutral.');
  for(const c of CIRCUITS){const on=w.parts.filter(p=>test.circuits[p.id]===c);if(on.length)el('div',c+' · '+on.reduce((n,p)=>n+loadVA(w,p),0)+(r.auto?'':' of '+circuitVA(w))+' VA · '+on.map(p=>p.id).join(', '),body,'card')}
  const idle=w.parts.filter(p=>p.type==='jbox'&&!partEnds(w,p.id).length).map(p=>p.id);if(idle.length)el('p',idle.join(', ')+' would not save any cable here, so the plan leaves it empty.');
- el('p','Assumes '+(r.auto?'lab power that carries any load, ':r.amps+' A circuits at '+r.volts+' V loaded to '+r.percent+'%, ')+r.lightVA+' VA per light, '+r.socketVA+' VA per receptacle, '+(w.parts.some(isAlarm)?r.smokeVA+' VA per smoke alarm, ':'')+r.gangBox+' cubic inch gang boxes and '+r.octagonBox+' cubic inch octagon boxes. Use a pigtail where several wires share a terminal. Only the loads you marked get GFCI protection. Where code requires GFCI or AFCI is not checked.');
+ el('p','Assumes '+(r.auto?'lab power that carries any load, ':r.amps+' A circuits at '+r.volts+' V loaded to '+r.percent+'%, ')+r.lightVA+' VA per light, '+r.socketVA+' VA per receptacle, '+(w.parts.some(isAlarm)?r.smokeVA+' VA per smoke alarm, ':'')+(r.fill?r.gangBox+' cubic inch gang boxes and '+r.octagonBox+' cubic inch octagon boxes. ':'and no limit on box fill. ')+'Use a pigtail where several wires share a terminal. Only the loads you marked get GFCI protection. Where code requires GFCI or AFCI is not checked.');
  for(const t of protection(w,test))el('p',t);
  btn('Change these assumptions',circuitRules)}
 function showPreview(n){dialog('Solution preview');el('strong','✓ Validated across all switch states',body,'good');{const n=k=>preview.routes.filter(r=>cableKind(r)===k).length;el('p',['14/2','14/3'].filter(n).map(k=>n(k)+' × '+k).join(' and ')+' Romex. Add one cable at a time, or show them all.')}let sub=clone(preview);sub.routes=sub.routes.slice(0,n);let svg=el('div','');svg.innerHTML='<svg viewBox="0 0 '+b.width+' '+b.height+'" width="100%">'+renderWall(sub,'Physical wall','')+'</svg>';const spot=(id,t)=>{const s=getSplice(preview,id,t);return s?s.spare?'capped off in '+id:'cap '+t+' in '+id:id+' '+(['gfci','disconnect','smoke'].includes(partOf(preview,id).type)?terminalLabel(partOf(preview,id),t):t)};

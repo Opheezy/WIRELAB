@@ -4,7 +4,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const ctx=vm.createContext({crypto,structuredClone,performance,localStorage:{getItem:()=>null,setItem(){}}}),run=s=>vm.runInContext(s,ctx);
 for(const f of ['model','junction','runs','engine','solver','planner','shop'])run(fs.readFileSync(path.join(__dirname,'..',f+'.js'),'utf8'));
 run(`function place(list){const b=board('Plan',false);for(const [type,x,y,req] of list){const p=add(b,type,x,y);if(req)b.requirements[p.id]=req}return b}
- const finished=()=>solve(place([['panel',945,130],['light',60,60,'S2+S3+S4'],['light',300,90,'S2+S3+S4'],['light',500,90,'S2+S3+S4'],['smoke',640,90],['light',730,280,'S1'],['light',890,290,'S1'],['switch',730,430],['switch3',200,530],['switch4',340,520],['switch3',490,530],['socket',310,310,'always'],['socket',480,290,'always'],['gfci',900,440,'always'],['smoke',630,530]]));
+ const finished=(fill=false)=>{const b=place([['panel',945,130],['light',60,60,'S2+S3+S4'],['light',300,90,'S2+S3+S4'],['light',500,90,'S2+S3+S4'],['smoke',640,90],['light',730,280,'S1'],['light',890,290,'S1'],['switch',730,430],['switch3',200,530],['switch4',340,520],['switch3',490,530],['socket',310,310,'always'],['socket',480,290,'always'],['gfci',900,440,'always'],['smoke',630,530]]);b.rules={fill};return solve(b)};
  // What each switch position lights, so a plan can be shown to work the same as the wall it came from.
  const behaves=w=>{const sw=w.parts.filter(isSwitch).map(p=>p.id),out=[];for(let m=0;m<1<<sw.length;m++){const c=clone(w);sw.forEach((id,i)=>partOf(c,id).on=!!(m>>i&1));const l=evaluate(c,Object.fromEntries(c.parts.filter(p=>['gfci','disconnect'].includes(p.type)).map(p=>[p.id,true])),true).loads;out.push(Object.keys(l).sort().filter(k=>l[k]).join())}return out.join('|')};
  const sample=()=>{const b=board('S');for(const p of b.parts)if(p.type==='socket')b.requirements[p.id]='always';else if(p.type==='light')b.requirements[p.id]='S1';return solve(b)};
@@ -22,7 +22,7 @@ test('The checker finds a run past a box, a crossing, and two cables in one knoc
 });
 
 test('The shop plan keeps every connection and follows the rules on the sample walls',()=>{
- for(const make of ['finished()','sample()']){
+ for(const make of ['finished(true)','sample()']){
   const r=JSON.parse(run(`(()=>{const b=${make},before=shopCheck(b).length,saved=JSON.stringify(b),r=shopPlan(b);
    return JSON.stringify({before,after:r.problems.length,pass:r.pass,same:behaves(b)===behaves(r.w),untouched:JSON.stringify(b)===saved,loads:!!checkFile(JSON.parse(JSON.stringify(r.w))),caps:caps(r.w),wasCaps:caps(b),errors:validate(r.w).errors})})()`));
   assert.ok(r.before>0,make+' starts with runs to fix');
@@ -46,4 +46,31 @@ test('Every run the plan lays is drawn exactly as planned, and the plan never br
   return JSON.stringify(out)})()`));
  assert.ok(r.length>=3,'enough walls were tried');
  for(const x of r){assert.ok(x.pass,'still passes');assert.ok(x.after<=x.before,'no worse: '+x.before+' → '+x.after);assert.ok(x.drawn,'drawn as planned')}
+});
+
+// A wall from Carl's shop that was built by hand with 16 cables. The plan has to be at least as clean.
+run(`const carl=()=>{const g='S1+S2+S3',b=place([['panel',60,270],['light',310,100,g],['light',480,100,g],['socket',480,290,'always'],['light',760,100,g],['light',910,100,g],['socket',910,290,'always'],['light',480,530,g],['light',780,530,g],['halfhot',320,290,g],['halfhot',780,290,g],['switch3',320,530],['switch3',910,530],['switch4',630,530],['light',620,100,g],['halfhot',630,290,g]]);const s=b.parts.find(p=>p.type==='switch4'),ids=b.parts.filter(p=>p.type==='switch3').map(p=>p.id);for(const p of b.parts)if(b.requirements[p.id]===g)b.requirements[p.id]=[...ids,s.id].join('+');return b}`);
+test('A real shop wall is planned as cleanly as it was built, with white wires as travelers',()=>{
+ const r=JSON.parse(run(`(()=>{const b=carl(),r=shopPlan(b),w=r.w,taped=tapedWhites(w);return JSON.stringify({left:r.problems.length,pass:r.pass,cables:w.routes.length,homes:homeRuns(w).length,caps:caps(w),taped:taped.size,
+  right:w.routes.every(x=>x.cores.every(c=>c.color!=='White'||!taped.has(x.id+':'+c.id)||!['N','LN'].includes(c.a)&&!['N','LN'].includes(c.z))),same:!!shopPlan(w).same})})()`));
+ assert.equal(r.left,0);assert.ok(r.pass);assert.ok(r.cables<=16,r.cables+' cables');assert.equal(r.homes,1);assert.ok(r.caps<=6,r.caps+' caps');assert.ok(r.taped>=2);assert.ok(r.right);assert.ok(r.same,'a clean wall is left as it is')
+});
+test('The panel feeds the chosen box first',()=>{
+ const r=JSON.parse(run(`JSON.stringify(['R2','L1','S1'].map(id=>{const b=carl();b.feed=id;const near=!inTheWay(b,partOf(b,'P1'),partOf(b,id),14,true).length,r=shopPlan(b);return {id,near,left:r.problems.map(x=>x.code),pass:r.pass,to:homeRuns(r.w).map(x=>x.a==='P1'?x.z:x.a),kept:checkFile(clone(r.w)).feed}}))`));
+ for(const x of r.filter(x=>x.near)){assert.deepEqual(x.to,[x.id]);assert.equal(x.left.length,0,x.left);assert.ok(x.pass);assert.equal(x.kept,x.id)}
+ assert.ok(r.filter(x=>x.near).length>=2);
+ assert.ok(run(`(()=>{const w=shopPlan(carl()).w,home=homeRuns(w)[0],to=home.a==='P1'?home.z:home.a;w.feed=to==='L1'?'S1':'L1';return shopCheck(w).some(x=>x.code==='feed')})()`));
+ assert.ok(run(`(()=>{const b=carl();b.feed='L1';removePart(b,'L1');const c=carl();c.feed='Z9';checkFile(c);return !('feed' in b)&&!('feed' in c)})()`))
+});
+test('Only whites working as travelers are taped',()=>{
+ assert.ok(run(`(()=>{const b=finished();return tapedWhites(b).size===0&&tapedWhites(sample()).size===0})()`))
+});
+test('A whole range of walls still works in every switch position after planning',()=>{
+ const r=JSON.parse(run(`(()=>{let seed=5;const rnd=n=>{seed=(seed*1103515245+12345)%2147483648;return Math.floor(seed/2147483648*n)},out=[];
+  for(let k=0;k<16;k++){const spots=[];for(let x=0;x<5;x++)for(let y=0;y<3;y++)spots.push([120+x*180,110+y*190]);const spot=()=>spots.splice(rnd(spots.length),1)[0],g=k%2?'S1+S2':'S1+S2+S3',list=[['panel',...spot()],['switch3',...spot()],['switch3',...spot()],...(k%2?[]:[['switch4',...spot()]])];
+   list.push(['light',...spot(),g],['light',...spot(),g],['halfhot',...spot(),g],['socket',...spot(),'always']);if(rnd(2))list.push(['gfci',...spot(),'always']);if(rnd(2))list.push(['smoke',...spot()],['smoke',...spot()]);
+   const b=place(list),w=solve(b),r=shopPlan(b);out.push({pass:r.pass,left:r.problems.length,was:shopCheck(w).length,same:behaves(w).split('|').length===behaves(r.w).split('|').length,ok:!!checkFile(clone(r.w))})}
+  return JSON.stringify(out)})()`));
+ for(const x of r)assert.ok(x.pass&&x.ok&&x.left<=x.was,JSON.stringify(x));
+ assert.ok(r.filter(x=>!x.left).length>=12,'most walls keep every rule: '+r.map(x=>x.left))
 });

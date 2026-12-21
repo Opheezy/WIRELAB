@@ -34,7 +34,7 @@ function requirements(stay){
  const pick=(list,map,value)=>chips(list,p=>b[map]?.[p.id]===value,p=>p.id,(p,yes)=>{edit(()=>{b[map]={...b[map]};if(yes)delete b[map][p.id];else b[map][p.id]=value});again()});
  const guard=loads.filter(p=>p.type!=='gfci');if(guard.length){el('h3','Needs GFCI protection');pick(guard,'gfci',true);if(!b.parts.some(p=>p.type==='gfci'))el('p','There is no GFCI receptacle on the wall yet. The solver can suggest one.')}
  for(const d of b.parts.filter(p=>p.type==='disconnect')){el('h3',d.id+' shuts off');pick(loads,'cutoffs',d.id)}
- listRow('Circuits and rules',(rulesOf(b).auto?'Automatic lab power':circuitVA(b)+' VA per circuit')+', box space and circuit choices',ICON.gear,circuitRules);
+ listRow('Circuits and rules',(rulesOf(b).auto?'Automatic lab power':circuitVA(b)+' VA per circuit')+', box fill and circuit choices',ICON.gear,circuitRules);
  el('p',b.routes.length?'The solver keeps the cables you have and shows every change before anything moves.':'The solver uses 14/2 and 14/3 Romex. It brings power from the panel once per circuit, then shares it between boxes that have constant hot and neutral.');
  btn('Generate solution',generate,body,'gold');
  btn('Optimize for shop',optimizeShop);
@@ -129,6 +129,8 @@ function showShop(r){
  dialog('Carl\'s shop');
  el('strong',shop.same?(left.length?'No better layout found':'✓ Your runs already follow Carl\'s shop rules'):left.length?'Closest plan: '+some(left.length,'rule')+' still broken':'✓ Follows Carl\'s shop rules',body,'verdict '+(left.length?'amber':'good'));
  el('p','Shop rules: a cable never runs past a box it could go through, cables never cross or lie on each other, and each knockout takes one cable.');
+ const src=w.parts.find(x=>x.type==='panel'),near=shopBoxes(w).filter(x=>canFeed(x)&&(x.id===b.feed||!inTheWay(w,src,x,14,true).length));
+ if(near.length)select('Panel feeds first',[['','Shortest, picked for you'],...near.map(x=>[x.id,x.id+' · '+names[x.type]])],b.feed||'',v=>{edit(()=>{if(v)b.feed=v;else delete b.feed});optimizeShop()});
  if(now.length&&!shop.same)el('p','Your runs now break '+some(now.length,'rule')+'. This plan '+(left.length?'brings that down to '+inWords(left.length)+'.':'keeps them all.'));
  if(shop.same&&left.length)el('p','Every plan tried broke more rules than your runs do now, so your wall stays as it is. Here is what stops it, and what would fix it.');
  const pic=el('div','',body,'planpic');pic.innerHTML=shopPicture(r);

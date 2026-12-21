@@ -60,7 +60,7 @@ function layout(){
   const device=all.length>0,rows=Math.max(device?1:2,Math.ceil((1+Math.max(-1,...splicesOf(p).map(s=>s.slot)))/2)),top=device&&!low?rowY+34:T+(sides.top.length?112:24),bottom=device&&low?rowY-60:H-T-(sides.bottom.length?108:30);
   for(const s of splicesOf(p))spots[s.id]={x:W/2+(s.slot%2?1:-1)*Math.max(50,W*.13),y:top+(bottom-top)*(Math.floor(s.slot/2)+.5)/rows}
  }
- return {p,W,H,T,ends,homes,cables,spots,low}
+ return {p,W,H,T,ends,homes,cables,spots,low,taped:tapedWhites(b)}
 }
 function restingPoint(e){
  const at=e.c[e.k],spot=view.spots[at];if(!at||!spot)return {...view.homes[e.ref],kind:'loose'};
@@ -84,8 +84,8 @@ function capArt(cap,progress,id){
 }
 function wireArt(e){
  const to=restingPoint(e),d=wirePath(e,to),loose=to.kind==='loose',on=pick==='e:'+e.ref,inCap=getSplice(b,benchId,e.c[e.k]);
- const name=e.c.color+' conductor from '+cableName(e)+', '+(loose?'loose':e.c[e.k]+(inCap?inCap.tight?' capped':' not capped':''));
- return `<g class="wire ${to.kind} ${on?'picked':''}" data-end="${esc(e.ref)}" ${!inCap?`role="button" tabindex="0" aria-label="${esc(name)}"`:''}><path class="hit" d="${d}"/><path class="edge" d="${d}"/><path class="ink" d="${d}" stroke="${INK[e.c.color]}"/><g class="tip" transform="translate(${to.x},${to.y})">${loose?'<circle class="ring" r="15"/>':''}<circle class="hit" r="${loose?25:inCap?1:17}"/><rect class="copper" x="-3" y="-11" width="6" height="15" rx="2.5"/></g></g>`
+ const name=e.c.color+(view.taped.has(e.r.id+':'+e.c.id)?' taped traveler':'')+' conductor from '+cableName(e)+', '+(loose?'loose':e.c[e.k]+(inCap?inCap.tight?' capped':' not capped':''));
+ return `<g class="wire ${to.kind} ${on?'picked':''}" data-end="${esc(e.ref)}" ${!inCap?`role="button" tabindex="0" aria-label="${esc(name)}"`:''}><path class="hit" d="${d}"/><path class="edge" d="${d}"/><path class="ink" d="${d}" stroke="${INK[e.c.color]}"/>${view.taped.has(e.r.id+':'+e.c.id)?`<path class="tape" pathLength="100" d="${d}" stroke="#15191a" stroke-width="9" fill="none" stroke-linecap="butt" stroke-dasharray="0 70 7 3 7 100" pointer-events="none"/>`:''}<g class="tip" transform="translate(${to.x},${to.y})">${loose?'<circle class="ring" r="15"/>':''}<circle class="hit" r="${loose?25:inCap?1:17}"/><rect class="copper" x="-3" y="-11" width="6" height="15" rx="2.5"/></g></g>`
 }
 function spliceArt(s){
  const {x,y}=view.spots[s.id],n=spliceEnds(b,benchId,s.id).length,on=pick==='s:'+s.id,state=s.tight?(n>1||s.spare?'done':'ready single'):s.cap?'ready':'open';
@@ -168,7 +168,7 @@ function tapEnd(ref){
  if(held&&held!==ref&&at)return connect(held,{terminal:at});
  if(held&&held!==ref&&canSplice())return connect(held,{end:ref});
  if(!at&&pick?.startsWith('s:')&&!getSplice(b,benchId,pick.slice(2)).tight)return connect(ref,{splice:pick.slice(2)});
- pick=held===ref?null:'e:'+ref;noteText='';renderBench();if(pick)say(e.c.color+' conductor from '+cableName(e)+'.')
+ pick=held===ref?null:'e:'+ref;noteText='';renderBench();if(pick)say(e.c.color+(view.taped.has(e.r.id+':'+e.c.id)?' traveler, marked with black tape,':' conductor')+' from '+cableName(e)+'.')
 }
 function tapSplice(id){if(pick?.startsWith('e:')&&!getSplice(b,benchId,id).tight)return connect(pick.slice(2),{splice:id});pick=pick==='s:'+id?null:'s:'+id;noteText='';renderBench()}
 function tapTerminal(t){if(pick?.startsWith('e:'))return connect(pick.slice(2),{terminal:t});say('Choose a bare end first, then this terminal.')}

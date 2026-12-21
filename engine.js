@@ -60,6 +60,15 @@ function evaluate(b,states={},energized=b.power&&!b.tripped&&!b.breakerOpen,wire
   return [...found.values()].map(list=>list.map(p=>p.id))
  }
 }
+// White wires working as travelers. They can be live, so they are marked with black tape wherever they are drawn.
+function tapedWhites(b){
+ const parent=new Map(),find=k=>{while(parent.has(k))k=parent.get(k);return k},whites=[],out=new Set();
+ for(const r of b.routes)for(const c of r.cores){const a=committed(b,r,c,'a'),z=committed(b,r,c,'z');if(a&&z){const x=find(a),y=find(z);if(x!==y)parent.set(y,x)}if(c.color==='White'&&(a||z))whites.push([r.id+':'+c.id,a||z])}
+ if(!whites.length)return out;
+ const nets=on=>new Set(b.parts.flatMap(p=>postsOf(p).filter(t=>on(p,t)).map(t=>find(key(p.id,t))))),carry=nets((p,t)=>isSwitch(p)&&TRAVELERS.includes(t)),neutral=nets((p,t)=>['N','LN'].includes(t));
+ for(const [id,node] of whites){const n=find(node);if(carry.has(n)&&!neutral.has(n))out.add(id)}
+ return out
+}
 // A switch or disconnect with no cable yet does nothing, so it is not a fault.
 const isIdle=(b,p)=>noNeutral(p)&&!b.routes.some(r=>r.a===p.id||r.z===p.id);
 // The switch positions to test, starting with every switch off. Up to eight switches get every combination. On a bigger
@@ -137,7 +146,7 @@ const breakerTooBig=b=>{const r=rulesOf(b);return !r.auto&&r.amps>15};
 // Space used in a box, in cubic inches: 2 for each insulated 14 AWG wire, for up to four grounds together
 // (and a quarter of that for each extra one), and twice for a switch or receptacle.
 const boxSpace=(p,wires,grounds)=>2*(wires+(grounds?1+Math.max(0,grounds-4)/4:0)+(isSwitch(p)||isOutlet(p)?2:0));
-const boxLimit=(b,p)=>['panel','splice','disconnect'].includes(p.type)?Infinity:rulesOf(b)[['light','jbox','smoke'].includes(p.type)?'octagonBox':'gangBox'];
+const boxLimit=(b,p)=>['panel','splice','disconnect'].includes(p.type)?Infinity:!rulesOf(b).fill?Infinity:rulesOf(b)[['light','jbox','smoke'].includes(p.type)?'octagonBox':'gangBox'];
 function checkRules(b,circuits=validate(b).circuits){
  const r=rulesOf(b),out=[],most=circuitVA(b);
  if(breakerTooBig(b))out.push('14/2 and 14/3 Romex need a breaker of 15 A or less');

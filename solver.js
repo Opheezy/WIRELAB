@@ -31,6 +31,8 @@ function planWall(original,was){
  let why;for(const {w} of plans){const test=validate(w),bad=[...test.errors,...test.limits,...checkRules(w,test.circuits)];if(!bad.length){w.id=uid();w.name+=' · solution';return w}why??=bad}
  throw Error('No wiring plan passed. '+why.join('. ')+'.')
 }
+// A box takes one cable per knockout, and its grounds must fit under one cap. The router knows where the knockouts are.
+const mostCables=p=>Math.min(CAPS.red.max,typeof holesOf==='function'?holesOf(p).length:Infinity);
 const homeRuns=b=>b.routes.filter(r=>[r.a,r.z].some(id=>partOf(b,id).type==='panel'));
 // Loads that must stay on one circuit, with the switches that control them.
 function powerUnits(b,no=stop){
@@ -113,7 +115,7 @@ function growTrees(b,units,paths,boxes,turn){
   if(viaBox){runThrough(path[0]);runThrough(loop.id);const t=trees.find(t=>t.circuit===u.circuit&&t.zone===u.zone);if(!t.nodes.includes(loop.id))t.nodes.push(loop.id)}
   trees.push({id:path[0]+' switched',unit:u,path,loop:viaBox?loop.id:'',root:viaBox?loop.id:path.at(-1),nodes:[...u.loads]})}
  for(const [id,tree] of boxes)trees.find(t=>t.id===tree).nodes.push(id);
- const over=(id,d=deg[id]||0)=>{const p=at(id),f=fixed[id]||{wires:0,grounds:0};return p===src?0:OVERFULL*(Math.max(0,boxSpace(p,f.wires+perCable(p)*d,f.grounds+d)-boxLimit(b,p)-1e-9)+Math.max(0,f.grounds+d-CAPS.red.max))};
+ const over=(id,d=deg[id]||0)=>{const p=at(id),f=fixed[id]||{wires:0,grounds:0};return p===src?0:OVERFULL*(Math.max(0,boxSpace(p,f.wires+perCable(p)*d,f.grounds+d)-boxLimit(b,p)-1e-9)+Math.max(0,f.grounds+d-mostCables(p)))};
  const kindOf=(u,v)=>many&&pair(u,v)?'14/3':'14/2',home=(u,v)=>(u===src.id||v===src.id)&&!isHeld(at(u),at(v))?HOME_RUN:0;
  const span=(u,v)=>lay(at(u),at(v),kindOf(u,v),turn)*(mate.get(u)===v||mate.get(v)===u?.5:1)+home(u,v)-(pair(u,v)?LINKED:0);
  for(const t of trees){t.edges=[];const inside=[t.root],left=new Set(t.nodes);

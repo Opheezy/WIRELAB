@@ -91,6 +91,10 @@ The solver plans a board the way an electrician would. It brings power from the 
 
 It decides in this order: electrical correctness, switch behavior, fewest home runs, shortest cable, then fewest bends and crossings. Box space is respected throughout. The best few plans are laid on the wall and compared, and the winner is tested in every switch position. A plan that fails is rejected.
 
+**Optimize for shop** uses the white wire as a traveler when a cable has no neutral, which saves cable. Any white working as a traveler is marked with black tape automatically, in the box, in Connections view and in X-ray. **Panel feeds first** in the shop plan picks the box the panel feeds; left alone, the plan uses the least cable.
+
+**Box fill** is not checked unless you turn it on in Circuits and rules. The number of knockouts still limits how many cables a box takes.
+
 **Panel power** is automatic: the panel feeds a project of any size, and the solver uses one feed unless a rule asks for more. This is for practice boards only. Real circuits have limits, so switch it to breaker limits to plan with them.
 
 **Circuits and rules**, inside Circuit solver, holds every assumption: breaker size, voltage, loading, VA per light, receptacle and smoke alarm, loads per circuit, box sizes, and whether lights and receptacles may share a circuit. Each load can be given a circuit or a dedicated one. The defaults are practice values. A solution lists the assumptions it used.
